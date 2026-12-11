@@ -200,13 +200,22 @@ function renderSpeciesSelect(): void {
 
 // ---------- share links ----------
 
-let hashTimer = 0;
+// The link is written at once, then at most every 100 ms while a slider drags (browsers throttle
+// history updates). Pending writes are flushed from the frame loop, not a timer, so a busy GPU
+// can't hold them back.
+let hashDirty = false;
+let lastHashWrite = -Infinity;
 function scheduleHash(): void {
-  clearTimeout(hashTimer);
-  hashTimer = window.setTimeout(() => {
-    const hash = encodeShare({ id: state.species.id, params: state.params });
-    if (location.hash !== hash) history.replaceState(null, "", hash);
-  }, 250);
+  hashDirty = true;
+  flushHash();
+}
+
+function flushHash(force = false): void {
+  if (!hashDirty || (!force && performance.now() - lastHashWrite < 100)) return;
+  hashDirty = false;
+  lastHashWrite = performance.now();
+  const hash = encodeShare({ id: state.species.id, params: state.params });
+  if (location.hash !== hash) history.replaceState(null, "", hash);
 }
 
 async function applyHash(): Promise<boolean> {
@@ -223,9 +232,8 @@ async function applyHash(): Promise<boolean> {
 }
 
 async function copyLink(): Promise<void> {
-  clearTimeout(hashTimer);
-  const hash = encodeShare({ id: state.species.id, params: state.params });
-  history.replaceState(null, "", hash);
+  hashDirty = true;
+  flushHash(true);
   try {
     await navigator.clipboard.writeText(location.href);
     els.shareMsg.textContent = "Link copied.";
@@ -353,6 +361,7 @@ function readMass(): void {
 }
 
 function frame(): void {
+  flushHash();
   if (engine) {
     if (fitCanvas(els.world)) engine.draw(palette);
     if (state.running) {
