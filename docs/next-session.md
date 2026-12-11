@@ -1,0 +1,37 @@
+> Update at the end of any session that changed state. Keep it lean.
+
+## Status
+- Status: In review
+- Updated: 2026-12-11
+- This session: First run (vite-ts at root); GPU Lenia with gallery of 8 species, kernel and growth controls, share links, clickable parameter map of all 548 species, README, demo GIF, tests. PR #9 is up to date with main, CI green, ready for review; Cloudflare steps below.
+- Next step: Vin merges PR #9, then connects the repo to Cloudflare Pages (steps below) for the public URL.
+- Waiting on Vin: merge PR #9; connect Cloudflare Pages and share the URL; close the 8 stale Dependabot PRs for the removed starter folders.
+
+## Deploy: connect Cloudflare Pages (Vin, once, after merging PR #9)
+1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Import an existing Git repository**.
+2. Pick the GitHub account `vincentwesley` and the repo `lenia-atlas` (grant the Cloudflare app access to it if asked). **Begin setup**.
+3. Project name `lenia-atlas`, production branch `main`.
+4. Framework preset **None**. Build command `npm ci --ignore-scripts && npm run build`. Build output directory `dist`. Root directory blank.
+5. **Environment variables** (Production and Preview): `NODE_VERSION` = `24`, `SKIP_DEPENDENCY_INSTALL` = `1` (so Pages doesn't run its own install with scripts on; the build command installs with `--ignore-scripts`).
+6. **Save and Deploy**. No secrets are needed. `public/_headers` is copied to `dist/_headers` and Pages applies it, so the strict CSP comes along with no extra setting.
+7. Open `https://lenia-atlas.pages.dev`: Orbium should be moving. Send the URL to the builder so it can tick Done when and add the link to the README.
+
+Alternative (what `wrangler.jsonc` is set up for): **Create** > **Workers** > **Import a repository**, same repo, build command `npm ci --ignore-scripts && npm run build`, deploy command `npx wrangler deploy`, `NODE_VERSION` = `24`. Use one or the other, not both.
+
+## Before anything
+1. Read this file, `CLAUDE.md` and `docs/PLAN.md`.
+2. `npm ci --ignore-scripts`, then the checks below.
+
+## How to work here
+- Branch `claude/...`, PR into `main`. Identity: `vincentwesley` noreply.
+- Checks: `npm run typecheck && npm run lint && npm test && npm run build && npm run test:e2e`
+- Shader changes: the GLSL lives in `src/lenia/gpu.ts`; keep it identical in effect to `src/lenia/cpu.ts`.
+
+## Current state
+- Everything in the Done when line is built except the public URL (needs Cloudflare, Vin's step).
+- PR #9 merges `main` (Safety rules in CLAUDE.md, patched lockfile) and fixes a share-link e2e failure; the removed starter folders' lockfile updates were dropped with the folders.
+- GPU shaders were checked against a NumPy version of `LeniaND.py` under Mesa (max error about 1e-5 after 100 steps for 8 species). No local browser was available in the cloud session, so the UI itself was first exercised by CI's Playwright run.
+
+## Known gaps
+1. After deploy: tick the Done when line (public URL) and mark the inbox row Done.
+2. Demo GIF shows the simulation, not the UI; a screen capture of the live site could replace it later.

@@ -1,0 +1,67 @@
+@import "./tokens.css";
+@import "./credits/credits.css";
+@import "./brand/logo.css";
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.5 var(--font-body); }
+h1, h2 { font-family: var(--font-head); margin: 0 0 0.5rem; }
+h2 { font-size: var(--step-2); }
+a { color: var(--accent); }
+.top, main, footer { max-width: 76rem; margin: 0 auto; padding: 1rem; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.top .hs-eyebrow { flex-basis: 100%; }
+.top h1 { margin: 0; font-size: var(--step-4); }
+.mono { font-family: var(--font-mono); }
+.note { margin: 0 0 var(--s3); color: var(--fg-muted); font-size: var(--step--1); }
+
+.hs-skip { position: absolute; left: var(--s2); top: -4rem; z-index: var(--z-dialog); padding: var(--s2) var(--s3); background: var(--accent); color: var(--accent-fg); }
+.hs-skip:focus { top: var(--s2); }
+.hs-btn--quiet { color: var(--fg); background: var(--bg-elev); border-color: var(--border-strong); }
+.hs-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+.layout { display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 60rem) {
+  .layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+  .atlas, .about { grid-column: 1 / -1; }
+}
+
+.stage__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.stage__head h2 { margin: 0; }
+.world { position: relative; margin: var(--s3) 0; box-shadow: var(--pix); background: var(--bg); }
+.world canvas { display: block; width: 100%; aspect-ratio: 1; }
+.world__msg { position: absolute; inset: auto var(--s3) var(--s3); margin: 0; padding: var(--s2) var(--s3); background: var(--bg-elev); box-shadow: var(--pix); }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: end; }
+.stats { display: flex; flex-wrap: wrap; gap: var(--s5); margin: var(--s4) 0; }
+.stats div { display: grid; }
+.stats dt { font: 400 0.75rem var(--font-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--fg-muted); }
+.stats dd { margin: 0; font-size: var(--step-1); }
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.share__msg { margin: 0; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); margin-bottom: var(--s3); font-weight: 600; }
+.field select { width: 100%; }
+.field--inline { grid-template-columns: auto; }
+.field--inline select { width: auto; }
+.field--inline { margin: 0; }
+select, input[type="number"] {
+  min-height: 44px; padding: 0 var(--s2); font: inherit; font-weight: 400;
+  color: var(--fg); background: var(--bg); border: 2px solid var(--border); border-radius: 0;
+}
+select { max-width: 100%; }
+.group { margin: 0 0 var(--s4); padding: var(--s3) var(--s4) var(--s4); border: 0; box-shadow: var(--pix); }
+.group legend { padding: 0 var(--s2); font: 400 0.8rem var(--font-label); letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg-muted); }
+.slider { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem; gap: var(--s1) var(--s3); align-items: center; margin-bottom: var(--s3); }
+.slider label { grid-column: 1 / -1; font-weight: 600; }
+.slider input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.slider input[type="number"], .slider output { width: 100%; }
+.slider output { text-align: right; }
+.peaks__buttons { display: flex; flex-wrap: wrap; gap: var(--s3); margin-bottom: var(--s3); }
+.plot { display: block; width: 100%; height: 5.5rem; background: var(--bg); box-shadow: var(--pix); }
+
+.map canvas { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 16rem; background: var(--bg); box-shadow: var(--pix); cursor: crosshair; }
+.map__readout { min-height: 1.5em; margin: var(--s3) 0; color: var(--fg-muted); }
+/* A fixed grid, so the counts arriving with the catalogue don't move anything below. */
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--s2) var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--step--1); }
+.legend li { display: inline-flex; align-items: center; gap: var(--s2); }
+.legend__dot { width: 0.75rem; height: 0.75rem; display: inline-block; }
+.about p { max-width: 70ch; }
