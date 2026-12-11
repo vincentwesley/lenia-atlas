@@ -1,5 +1,7 @@
 // Minimal GIF89a encoder (LZW, global palette, looping). Used by make-demo-gif.mjs only.
 
+import { Buffer } from "node:buffer";
+
 function lzw(indices, minCodeSize) {
   const out = [];
   let acc = 0;

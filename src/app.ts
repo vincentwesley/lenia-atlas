@@ -1,32 +1,33 @@
 import { animate } from "motion";
 import featuredData from "./lenia/featured.json";
 import { GpuLenia, GpuUnsupportedError } from "./lenia/gpu";
-import { GROWTHS, KERNEL_CORES, LIMITS, formatB, sanitize, speciesParams } from "./lenia/params";
+import { GROWTHS, KERNEL_CORES, LIMITS, clamp, formatB, speciesParams } from "./lenia/params";
 import { centreIn, decodeRle, zoomGrid } from "./lenia/rle";
 import { decodeShare, encodeShare, withOverrides } from "./lenia/share";
 import type { Params, Species } from "./lenia/types";
-import { GROUPS, drawMap, fromMap, groupColour, nearest, pointerToMap, toMap } from "./ui/atlas";
-import { fitCanvas, worldPalette } from "./ui/palette";
+import { GROUPS, drawMap, fromMap, groupColour, groupLabel, nearest, pointerToMap, toMap } from "./ui/atlas";
+import { type Rgb, fitCanvas, worldPalette } from "./ui/palette";
 import { drawGrowth, drawKernel } from "./ui/plots";
 
 /** Species with a larger radius are zoomed down to this, as LeniaND.py does, to keep the GPU cost bounded. */
 const RMAX = 18;
 const featured = featuredData as Species[];
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const state = {
   catalogue: featured.slice(),
   species: featured[0],
-  /** The species' parameters after any zoom: what Reset returns to and what the link compares against. */
-  base: speciesParams(featured[0]),
   params: speciesParams(featured[0]),
-  running: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+  running: !reducedMotion.matches,
   speed: 1,
   catalogueLoaded: false,
 };
 
 let engine: GpuLenia | null = null;
+/** World colours, read from the theme in start() and again on theme change. */
+let palette: [Rgb, Rgb, Rgb, Rgb];
 
 const els = {
   world: $<HTMLCanvasElement>("world"),
@@ -72,14 +73,12 @@ function worldSize(maxDim: number): number {
 
 /** Seeds the world with the current species, zoomed to the current radius. */
 function seed(): void {
-  const native = speciesParams(state.species);
-  const f = state.params.R / native.R;
-  const g = zoomGrid(decodeRle(state.species.cells), f);
+  const g = zoomGrid(decodeRle(state.species.cells), state.params.R / state.species.params.R);
   const n = worldSize(Math.max(g.w, g.h));
   if (engine) {
     engine.load(centreIn(g, n), n);
     engine.setParams(state.params);
-    engine.draw(worldPalette());
+    engine.draw(palette);
   }
   els.size.value = `${n}×${n}`;
   massCheck = 0;
@@ -89,13 +88,11 @@ function seed(): void {
 function loadSpecies(sp: Species, overrides?: Partial<Params>): void {
   state.species = sp;
   const native = speciesParams(sp);
-  state.base = native.R > RMAX ? { ...native, R: RMAX } : native;
-  state.params = overrides ? withOverrides(state.base, overrides) : { ...state.base };
+  const base = native.R > RMAX ? { ...native, R: RMAX } : native;
+  state.params = withOverrides(base, overrides ?? {});
   els.name.textContent = sp.name;
   els.code.textContent = sp.code;
   els.select.value = String(sp.id);
-  els.scaleNote.hidden = native.R <= RMAX;
-  els.scaleNote.textContent = `Shown at radius ${RMAX}; its catalogued radius is ${native.R}.`;
   syncControls();
   seed();
   scheduleHash();
@@ -108,37 +105,37 @@ function setupSlider(key: NumKey): void {
   const { range, num } = sliders[key];
   for (const el of [range, num]) {
     el.min = String(lim.min);
-    el.max = String(key === "T" ? 100 : lim.max);
+    el.max = String(lim.max);
     el.step = String(lim.step);
   }
-  num.max = String(lim.max);
   const apply = (v: number) => {
     if (!Number.isFinite(v)) return;
     setParams({ [key]: v });
   };
-  range.addEventListener("input", () => apply(Number(range.value)));
-  num.addEventListener("input", () => apply(Number(num.value)));
+  for (const el of [range, num]) el.addEventListener("input", () => apply(Number(el.value)));
   num.addEventListener("change", () => (num.value = String(state.params[key])));
 }
 
 function setParams(patch: Partial<Params>): void {
-  const before = state.params;
-  state.params = sanitize({ ...state.params, ...patch });
+  state.params = withOverrides(state.params, patch);
   engine?.setParams(state.params);
-  syncControls(before);
+  syncControls();
   scheduleHash();
 }
 
-function syncControls(before?: Params): void {
+function syncControls(): void {
   const p = state.params;
   for (const key of Object.keys(sliders) as NumKey[]) {
     const { range, num } = sliders[key];
     if (document.activeElement !== num) num.value = String(p[key]);
     range.value = String(p[key]);
   }
+  const nativeR = state.species.params.R;
+  els.scaleNote.hidden = p.R === nativeR;
+  els.scaleNote.textContent = `Catalogued radius is ${nativeR}. Reset reseeds the creature scaled to radius ${p.R}.`;
   els.kn.value = String(p.kn);
   els.gn.value = String(p.gn);
-  if (!before || before.b.length !== p.b.length) renderPeaks();
+  if (els.peaks.children.length !== p.b.length) renderPeaks();
   else
     els.peaks.querySelectorAll<HTMLInputElement>("input").forEach((el, i) => {
       el.value = String(p.b[i]);
@@ -189,7 +186,7 @@ function renderSpeciesSelect(): void {
   gallery.append(...featured.map((sp) => new Option(sp.name, String(sp.id))));
   const groups = GROUPS.map((g) => {
     const og = document.createElement("optgroup");
-    og.label = g === "Other" ? "Other orders" : g;
+    og.label = groupLabel(g);
     og.append(
       ...state.catalogue
         .filter((sp) => sp.group === g)
@@ -221,8 +218,6 @@ async function applyHash(): Promise<boolean> {
     sp = state.catalogue.find((s) => s.id === d.id);
   }
   if (!sp) return false;
-  // Skip our own replaceState echoes.
-  if (sp.id === state.species.id && encodeShare({ id: sp.id, params: state.params }) === location.hash) return true;
   loadSpecies(sp, d.overrides);
   return true;
 }
@@ -235,7 +230,7 @@ async function copyLink(): Promise<void> {
     await navigator.clipboard.writeText(location.href);
     els.shareMsg.textContent = "Link copied.";
     // Springy confirmation via Motion; skipped when the user prefers reduced motion.
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!reducedMotion.matches) {
       animate(els.share, { scale: [1.08, 1] }, { type: "spring", stiffness: 500, damping: 15 });
     }
   } catch {
@@ -273,7 +268,7 @@ function renderLegend(): void {
       dot.className = "legend__dot";
       dot.style.background = groupColour(g);
       const count = state.catalogue.filter((s) => s.group === g).length;
-      li.append(dot, `${g === "Other" ? "Other orders" : g} (${count})`);
+      li.append(dot, `${groupLabel(g)} (${count})`);
       return li;
     }),
   );
@@ -290,16 +285,22 @@ function describe(x: number, y: number): string {
   return `μ ${m.toFixed(3)}, σ ${s.toFixed(4)}${near ? ` · ${near.name}` : ""}`;
 }
 
+function pickSpecies(sp: Species): void {
+  loadSpecies(sp);
+  els.mapReadout.textContent = `Loaded ${sp.name}.`;
+}
+
+/** Sets μ and σ from a map point, rounded to the precision a share link keeps. */
+function setFromMap(x: number, y: number): void {
+  const { m, s } = fromMap(x, y);
+  setParams({ m: Math.round(m * 1000) / 1000, s: Math.round(s * 10000) / 10000 });
+}
+
 function mapPick(x: number, y: number): void {
   const near = nearest(state.catalogue, x, y, 0.02);
-  if (near) {
-    loadSpecies(near);
-    els.mapReadout.textContent = `Loaded ${near.name}.`;
-  } else {
-    const { m, s } = fromMap(x, y);
-    setParams({ m: Math.round(m * 1000) / 1000, s: Math.round(s * 10000) / 10000 });
-    els.mapReadout.textContent = `Trying μ ${state.params.m}, σ ${state.params.s} on ${state.species.name}.`;
-  }
+  if (near) return pickSpecies(near);
+  setFromMap(x, y);
+  els.mapReadout.textContent = `Trying μ ${state.params.m}, σ ${state.params.s} on ${state.species.name}.`;
 }
 
 function setupMap(): void {
@@ -320,17 +321,13 @@ function setupMap(): void {
     };
     if (moves[e.key]) {
       e.preventDefault();
-      mapCursor = [Math.min(1, Math.max(0, x + moves[e.key][0])), Math.min(1, Math.max(0, y + moves[e.key][1]))];
-      const { m, s } = fromMap(...mapCursor);
-      setParams({ m: Math.round(m * 1000) / 1000, s: Math.round(s * 10000) / 10000 });
+      mapCursor = [clamp(x + moves[e.key][0], 0, 1), clamp(y + moves[e.key][1], 0, 1)];
+      setFromMap(...mapCursor);
       els.mapReadout.textContent = describe(...mapCursor);
     } else if (e.key === "Enter") {
       e.preventDefault();
       const near = nearest(state.catalogue, x, y);
-      if (near) {
-        loadSpecies(near);
-        els.mapReadout.textContent = `Loaded ${near.name}.`;
-      }
+      if (near) pickSpecies(near);
     }
   });
   els.map.addEventListener("blur", () => (mapCursor = null));
@@ -357,11 +354,11 @@ function readMass(): void {
 
 function frame(): void {
   if (engine) {
-    if (fitCanvas(els.world)) engine.draw(worldPalette());
+    if (fitCanvas(els.world)) engine.draw(palette);
     if (state.running) {
       // Keep each frame under about 300M texture reads so big kernels on big worlds don't stall the GPU.
       engine.step(Math.max(1, Math.min(state.speed, Math.floor(3e8 / Math.max(1, engine.cost)))));
-      engine.draw(worldPalette());
+      engine.draw(palette);
       updateStats();
       if (++massCheck % 20 === 1) readMass();
     }
@@ -372,18 +369,19 @@ function frame(): void {
 function setRunning(on: boolean): void {
   state.running = on;
   els.play.textContent = on ? "Pause" : "Play";
-  els.play.setAttribute("aria-pressed", String(!on));
 }
 
 // ---------- boot ----------
 
 export function redrawForTheme(): void {
-  engine?.draw(worldPalette());
-  syncControls(state.params);
+  palette = worldPalette();
+  engine?.draw(palette);
+  syncControls();
   renderLegend();
 }
 
 export async function start(): Promise<void> {
+  palette = worldPalette();
   fillSelect(els.kn, KERNEL_CORES);
   fillSelect(els.gn, GROWTHS);
   (Object.keys(sliders) as NumKey[]).forEach(setupSlider);
@@ -400,7 +398,7 @@ export async function start(): Promise<void> {
   els.step.addEventListener("click", () => {
     setRunning(false);
     engine?.step(1);
-    engine?.draw(worldPalette());
+    engine?.draw(palette);
     updateStats();
     readMass();
   });

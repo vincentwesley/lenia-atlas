@@ -34,7 +34,7 @@ export function parseB(st: string): number[] {
     .map((p) => {
       const [n, d] = p.split("/").map(Number);
       const v = d === undefined ? n : n / d;
-      return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+      return Number.isFinite(v) ? clamp(v, 0, 1) : 0;
     });
   return out.length ? out.slice(0, LIMITS.shells) : [1];
 }
@@ -101,7 +101,7 @@ export function growth(u: number, p: Pick<Params, "m" | "s" | "gn">): number {
   return g.f(u, p.m, p.s);
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Clamps every field to LIMITS and rounds the integer ones. */
 export function sanitize(p: Params): Params {

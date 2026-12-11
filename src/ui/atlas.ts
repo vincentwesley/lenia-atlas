@@ -1,4 +1,5 @@
 import type { Species } from "../lenia/types";
+import { clamp } from "../lenia/params";
 import { css, fitCanvas } from "./palette";
 
 /** Map axes: log10 of mu and sigma. Covers every species in the catalogue. */
@@ -10,13 +11,15 @@ export const AXES = {
 export const GROUPS = ["Orbiformes", "Scutiformes", "Echiniformes", "Kroniformes", "Radiiformes", "Other"] as const;
 const GROUP_COLOURS = ["--series-1", "--series-2", "--series-3", "--series-4", "--series-5", "--series-6"];
 
+export const groupLabel = (group: string) => (group === "Other" ? "Other orders" : group);
+
 export const groupColour = (group: string) => css(GROUP_COLOURS[Math.max(0, GROUPS.indexOf(group as (typeof GROUPS)[number]))]);
 
 /** Map position (0..1 both ways, y up) of a mu/sigma pair. */
 export function toMap(m: number, s: number): [number, number] {
   const x = (Math.log10(m) - AXES.m.lo) / (AXES.m.hi - AXES.m.lo);
   const y = (Math.log10(s) - AXES.s.lo) / (AXES.s.hi - AXES.s.lo);
-  return [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
+  return [clamp(x, 0, 1), clamp(y, 0, 1)];
 }
 
 export function fromMap(x: number, y: number): { m: number; s: number } {
@@ -88,9 +91,10 @@ export function drawMap(c: HTMLCanvasElement, st: MapState): void {
 
   // Species.
   const r = 3 * dpr;
+  const colours = new Map(GROUPS.map((grp) => [grp as string, groupColour(grp)]));
   for (const sp of st.species) {
     const [x, y] = toMap(sp.params.m, sp.params.s);
-    g.fillStyle = groupColour(sp.group);
+    g.fillStyle = colours.get(sp.group) ?? colours.get(GROUPS[0])!;
     g.globalAlpha = 0.85;
     g.beginPath();
     g.arc(px(x), py(y), r, 0, Math.PI * 2);
@@ -125,5 +129,5 @@ export function pointerToMap(c: HTMLCanvasElement, clientX: number, clientY: num
   const b = c.getBoundingClientRect();
   const x = (clientX - b.left - PAD) / Math.max(1, b.width - 2 * PAD);
   const y = 1 - (clientY - b.top - PAD) / Math.max(1, b.height - 2 * PAD);
-  return [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
+  return [clamp(x, 0, 1), clamp(y, 0, 1)];
 }

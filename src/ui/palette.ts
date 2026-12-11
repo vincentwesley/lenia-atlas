@@ -1,10 +1,7 @@
 export type Rgb = [number, number, number];
 
 /** Reads a CSS colour variable (hex) from :root as 0..1 RGB. */
-export function cssRgb(name: string, root: HTMLElement = document.documentElement): Rgb {
-  const hex = getComputedStyle(root).getPropertyValue(name).trim();
-  return hexToRgb(hex);
-}
+export const cssRgb = (name: string): Rgb => hexToRgb(css(name));
 
 export function hexToRgb(hex: string): Rgb {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex);
