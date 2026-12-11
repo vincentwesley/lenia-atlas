@@ -18,6 +18,7 @@
 
 ## Current state
 - Everything in the Done when line is built except the public URL (needs Cloudflare, Vin's step).
+- CI on PR #9: all e2e and axe checks pass except one (changing Kernel core didn't update the link on desktop). The fix is commit `Throttle share-link writes only while a slider drags`; confirm CI is green after it is pushed.
 - GPU shaders were checked against a NumPy version of `LeniaND.py` under Mesa (max error about 1e-5 after 100 steps for 8 species). No local browser was available in the cloud session, so the UI itself was first exercised by CI's Playwright run.
 
 ## Known gaps
