@@ -360,9 +360,12 @@ function readMass(): void {
   if (m <= 1e-3) els.msg.textContent = "It died out. Reset, or pick other values.";
 }
 
+/** The simulation runs only while the world is on screen, so scrolling away frees the GPU for the rest of the page. */
+let worldVisible = true;
+
 function frame(): void {
   flushHash();
-  if (engine) {
+  if (engine && worldVisible) {
     if (fitCanvas(els.world)) engine.draw(palette);
     if (state.running) {
       // Keep each frame under about 300M texture reads so big kernels on big worlds don't stall the GPU.
@@ -439,6 +442,7 @@ export async function start(): Promise<void> {
     console.error(err);
   }
 
+  new IntersectionObserver(([e]) => (worldVisible = e.isIntersecting)).observe(els.world);
   setRunning(state.running);
   if (!(await applyHash())) loadSpecies(featured[0]);
   readMass();

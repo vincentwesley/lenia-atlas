@@ -60,7 +60,8 @@ select { max-width: 100%; }
 
 .map canvas { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 16rem; background: var(--bg); box-shadow: var(--pix); cursor: crosshair; }
 .map__readout { min-height: 1.5em; margin: var(--s3) 0; color: var(--fg-muted); }
-.legend { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--step--1); }
+/* A fixed grid, so the counts arriving with the catalogue don't move anything below. */
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--s2) var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--step--1); }
 .legend li { display: inline-flex; align-items: center; gap: var(--s2); }
 .legend__dot { width: 0.75rem; height: 0.75rem; display: inline-block; }
 .about p { max-width: 70ch; }
