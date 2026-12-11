@@ -110,17 +110,18 @@ function setupSlider(key: NumKey): void {
   }
   const apply = (v: number) => {
     if (!Number.isFinite(v)) return;
-    setParams({ [key]: v });
+    setParams({ [key]: v }, true);
   };
   for (const el of [range, num]) el.addEventListener("input", () => apply(Number(el.value)));
   num.addEventListener("change", () => (num.value = String(state.params[key])));
 }
 
-function setParams(patch: Partial<Params>): void {
+/** `drag` marks a stream of slider input, which updates the link at most every 100 ms. */
+function setParams(patch: Partial<Params>, drag = false): void {
   state.params = withOverrides(state.params, patch);
   engine?.setParams(state.params);
   syncControls();
-  scheduleHash();
+  scheduleHash(drag);
 }
 
 function syncControls(): void {
@@ -168,7 +169,7 @@ function renderPeaks(): void {
       input.addEventListener("input", () => {
         const b = state.params.b.slice();
         b[i] = Number(input.value);
-        setParams({ b });
+        setParams({ b }, true);
       });
       row.append(label, input, out);
       return row;
@@ -200,14 +201,13 @@ function renderSpeciesSelect(): void {
 
 // ---------- share links ----------
 
-// The link is written at once, then at most every 100 ms while a slider drags (browsers throttle
-// history updates). Pending writes are flushed from the frame loop, not a timer, so a busy GPU
-// can't hold them back.
+// The link is written at once, except while a slider drags: then at most every 100 ms (browsers
+// throttle history updates), with the last value flushed from the frame loop.
 let hashDirty = false;
 let lastHashWrite = -Infinity;
-function scheduleHash(): void {
+function scheduleHash(drag = false): void {
   hashDirty = true;
-  flushHash();
+  flushHash(!drag);
 }
 
 function flushHash(force = false): void {
