@@ -1,44 +1,44 @@
-# starters
+# Lenia Atlas
 
-Self-contained project starters. Each folder has its own `package.json`, lockfile, tests, CI entry and docs. Node 24, npm, MIT.
+Bert Chan's [Lenia](https://github.com/Chakazul/Lenia), a continuous cellular automaton, running on your GPU in the browser. Start with the classic Orbium, bend its rule with kernel and growth sliders, share exactly what you see by link, and explore all 548 catalogued species on a clickable parameter map.
 
-| Folder | What it is |
-|---|---|
-| `vite-ts/` | Vite + TypeScript app. House style kit (dark default, light toggle, self-hosted fonts), credits card, Vitest, Playwright + axe, strict CSP in `public/_headers`, `wrangler.jsonc` for Workers static assets. |
-| `vite-react/` | Vite + React 19 + Tailwind v4, shadcn-ready (Kokonut UI, bklit-ui and Watermelon UI registries in `components.json`, shadcn variables mapped to house tokens), Motion, same tests and CSP as `vite-ts`. |
-| `astro-static/` | Astro static site (content/marketing). Same house kit imported from `src/` (no `public/_house` copy), external `theme-init.js`, `assetsInlineLimit: 0`, strict CSP + HSTS in `public/_headers`, `wrangler.jsonc` for Workers static assets, Vitest, Playwright + axe, size budgets. |
-| `mv3-extension/` | Chrome Manifest V3 side-panel extension. esbuild + TypeScript, house styling and credits card, Vitest, `npm run zip` for the Web Store. Only the `sidePanel` permission. |
-| `worker-proxy/` | Cloudflare Worker that proxies one upstream API. Key hidden as the `API_KEY` secret, Cache API caching, per-IP rate limit, CORS allow-list. No UI. |
+![Four Lenia species: Orbium, Gyrorbium, Kronium and Hydrogeminium](docs/demo.gif)
 
-## Pick one
-- Content or marketing site, no client state: `astro-static`.
-- Interactive web app: `vite-ts` (React or shadcn UI kits: `vite-react`).
-- Chrome extension: `mv3-extension`. API proxy or secret-hiding backend: `worker-proxy`.
+The GIF is rendered by the project's reference simulation (`npm run demo-gif`) with the same rule the app runs on the GPU.
 
-Deploy default is Cloudflare Workers static assets (`wrangler.jsonc`); Pages is legacy. Tiers for checks: root `CLAUDE.md` section 4.
+## Features
+- **GPU simulation:** WebGL2 fragment shaders step the world (direct kernel convolution on a torus, R32F state). Checked against a NumPy FFT implementation of Bert Chan's `LeniaND.py` to about 1e-5 over 100 steps.
+- **Gallery:** Orbium unicaudatus, Orbium bicaudatus, Gyrorbium gyrans, Scutium solidus, Paraptera arcus labens, Helicium solidus, Kronium solidus and Hydrogeminium natans.
+- **Kernel controls:** radius R, kernel core (polynomial, exponential, step, staircase) and up to four ring peaks, with a live kernel profile.
+- **Growth controls:** centre &mu;, width &sigma;, time steps T and growth function (polynomial, gaussian, step), with a live growth curve.
+- **Share by link:** the URL hash holds the species and rule, for example `#id=0&R=13&T=10&b=1&m=0.15&s=0.015&kn=1&gn=1`. "Copy share link" copies it.
+- **Parameter map:** every species by &mu; and &sigma; (log scales), coloured by order. Click a dot to load it, or empty space to try those values on the current creature. Keyboard: arrows move the cross, Enter loads the nearest species.
+- Species with a radius above 18 are zoomed down to 18 (nearest neighbour, as `LeniaND.py` does) to keep the GPU cost bounded.
 
-## Keep the kit in sync
-Kit files (`tokens.css`, `components.css`, `pixel/`, `icons/`, `js/`, `credits/`, `fonts/`) are copies of `_house`. Never patch a copy: diff it (`git diff --no-index --stat <_house path> <copy path>`) and re-copy, following `_house/UPGRADING.md` (sections 4 and 5).
+Needs a browser with WebGL2 and `EXT_color_buffer_float` (current Chrome, Edge, Firefox and Safari on most GPUs).
 
-## Use one
-
-GitHub "Use this template" → new **public** repo, then give Claude a project name and description: the First run steps in `CLAUDE.md` keep one starter at the root and delete the rest. Web apps deploy to Cloudflare Workers static assets (`wrangler.jsonc`, every file under 25 MiB); there is no Actions deploy workflow.
-
-From a local clone instead: `new-project` copies a single folder (not the whole repo) into the new project, then renames it (`package.json` name, `repository`, the `{{PROJECT}}` placeholder in the credits card, `docs/`), runs `git init` with the one project identity, and installs with `npm ci --ignore-scripts` semantics.
-
-By hand:
+## Develop
 
 ```bash
-cp -r vite-ts ../my-app && cd ../my-app
-npm install --ignore-scripts
-npm run typecheck && npm run lint && npm test && npm run build
+npm ci --ignore-scripts
+npm run dev                # local dev server
+npm run check              # typecheck + lint + unit tests
+npm run build              # dist/
+npm run test:e2e           # Playwright + axe (first run: npx playwright install chromium)
+npm run demo-gif           # re-render docs/demo.gif
+npm run build:species -- path/to/animals.json   # regenerate species data from Chakazul/Lenia
 ```
 
-Every folder passes `typecheck`, `lint`, `test` and `build`. `vite-ts`, `vite-react` and `astro-static` also pass their e2e (Playwright, axe). CI (`.github/workflows/ci.yml`) is self-contained (repos made from this template are public and cannot call workflows in a private repo) and runs one matrix job per folder.
+## Deploy
+Static site: `npm run build` outputs `dist/`. Connect the repo to Cloudflare with its Git integration (build command `npm run build`, output `dist`); `wrangler.jsonc` is set up for Workers static assets. There is no deploy workflow in GitHub Actions. `public/_headers` ships a strict CSP (same-origin only, no inline scripts).
 
-## Provided as is
-
-No warranty. Nothing here runs install-time scripts. See each folder's README for the secrets and network calls it needs. Licence: MIT (`LICENSE`); the credits card art is not MIT (`NOTICE.md`); third-party material is in `THIRD_PARTY_NOTICES.md`.
+## Secrets and network
+None. The app calls no third-party hosts and uses no analytics. It fetches one same-origin file (`/lenia/species.json`) and stores only the theme and logo choice in `localStorage`. Fonts are self-hosted.
 
 ## Credits
-Designed and built by Vin, Vin's Atelier (https://vwesley.dev). Logo by @portus_workstation / @wason25_pz (Instagram); the logo is all rights reserved (see NOTICE.md), not covered by the MIT licence.
+Lenia, its rules and all species data are by Bert Wang-Chak Chan ([Chakazul/Lenia](https://github.com/Chakazul/Lenia), MIT; paper: [Lenia: Biology of Artificial Life](https://arxiv.org/abs/1812.05433), Complex Systems 28(3), 2019). Lenia Atlas is an independent fan project and is not affiliated with or endorsed by Bert Chan. See `THIRD_PARTY_NOTICES.md`.
+
+Designed and built by Vin, Vin's Atelier (https://vwesley.dev). Logo by @portus_workstation / @wason25_pz (Instagram); the logo and the credits card art are all rights reserved (see `NOTICE.md`), not covered by the MIT licence.
+
+## Licence
+MIT (`LICENSE`), except the items listed in `NOTICE.md`. Provided as is, no warranty.

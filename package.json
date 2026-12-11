@@ -1,0 +1,45 @@
+{
+  "name": "lenia-atlas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lenia Atlas: Bert Chan's Lenia running on the GPU (WebGL2), with kernel and growth controls, share links and a clickable map of 548 catalogued species.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Vin, Vin's Atelier (https://vwesley.dev)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vincentwesley/lenia-atlas.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "check:budgets": "node scripts/check-budgets.mjs",
+    "knip": "knip",
+    "build:species": "node scripts/build-species.mjs",
+    "demo-gif": "node scripts/make-demo-gif.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.0",
+    "@types/node": "^24.19.2",
+    "eslint": "^10.14.0",
+    "knip": "^6.45.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "motion": "^14.13.0"
+  }
+}
