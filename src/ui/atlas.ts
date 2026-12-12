@@ -44,11 +44,47 @@ export function nearest(list: Species[], x: number, y: number, maxDist = Infinit
   return best;
 }
 
+/** Which species the map and the specimen plates show: orders switched off, and a search over name, code and family. */
+export interface Filter {
+  hidden: Set<string>;
+  query: string;
+}
+
+function matchesQuery(sp: Species, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return sp.name.toLowerCase().includes(q) || sp.code.toLowerCase() === q || sp.family.toLowerCase().includes(q);
+}
+
+/** Species that pass the filter, in catalogue order. */
+export function applyFilter(list: Species[], f: Filter): Species[] {
+  return list.filter((sp) => !f.hidden.has(sp.group) && matchesQuery(sp, f.query));
+}
+
+/** Best search hit: an exact code or name first, then the first species whose name starts with the query, then any match. */
+export function bestMatch(list: Species[], query: string): Species | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return null;
+  return (
+    list.find((sp) => sp.code.toLowerCase() === q || sp.name.toLowerCase() === q) ??
+    list.find((sp) => sp.name.toLowerCase().startsWith(q)) ??
+    list.find((sp) => matchesQuery(sp, q)) ??
+    null
+  );
+}
+
 interface MapState {
   species: Species[];
+  /** Species that pass the filter; the rest are drawn faint. */
+  shown: Set<number>;
   currentId: number;
+  hoverId: number | null;
   m: number;
   s: number;
+  /** Keyboard cursor in map units, while the map has focus. */
+  cursor: [number, number] | null;
+  /** Survivors of the last Mutate run. */
+  mutants: { m: number; s: number }[];
 }
 
 const PAD = 28;
@@ -89,28 +125,62 @@ export function drawMap(c: HTMLCanvasElement, st: MapState): void {
   g.fillText("μ", w - pad + 6 * dpr, h - pad + 4 * dpr);
   g.fillText("σ", pad - 4 * dpr, 12 * dpr);
 
-  // Species.
+  // Species: faint ones first so the shown ones sit on top.
   const r = 3 * dpr;
   const colours = new Map(GROUPS.map((grp) => [grp as string, groupColour(grp)]));
-  for (const sp of st.species) {
-    const [x, y] = toMap(sp.params.m, sp.params.s);
-    g.fillStyle = colours.get(sp.group) ?? colours.get(GROUPS[0])!;
-    g.globalAlpha = 0.85;
-    g.beginPath();
-    g.arc(px(x), py(y), r, 0, Math.PI * 2);
-    g.fill();
+  for (const pass of [false, true]) {
+    g.globalAlpha = pass ? 0.9 : 0.14;
+    for (const sp of st.species) {
+      if (st.shown.has(sp.id) !== pass) continue;
+      const [x, y] = toMap(sp.params.m, sp.params.s);
+      g.fillStyle = colours.get(sp.group) ?? colours.get(GROUPS[0])!;
+      g.beginPath();
+      g.arc(px(x), py(y), pass ? r : r * 0.8, 0, Math.PI * 2);
+      g.fill();
+    }
   }
   g.globalAlpha = 1;
 
-  // Current species ring and current parameters cross.
-  const cur = st.species.find((s) => s.id === st.currentId);
-  if (cur) {
-    const [x, y] = toMap(cur.params.m, cur.params.s);
-    g.strokeStyle = css("--fg");
-    g.lineWidth = 2 * dpr;
+  // Mutate survivors: small diamonds.
+  g.fillStyle = css("--fx-2");
+  g.strokeStyle = css("--bg");
+  g.lineWidth = dpr;
+  for (const mu of st.mutants) {
+    const [x, y] = toMap(mu.m, mu.s);
+    const d = r * 1.6;
     g.beginPath();
-    g.arc(px(x), py(y), r * 2.4, 0, Math.PI * 2);
+    g.moveTo(px(x), py(y) - d);
+    g.lineTo(px(x) + d, py(y));
+    g.lineTo(px(x), py(y) + d);
+    g.lineTo(px(x) - d, py(y));
+    g.closePath();
+    g.fill();
     g.stroke();
+  }
+
+  // Rings: the loaded species (solid) and the one under the pointer or cursor (dashed).
+  const ring = (id: number | null, dashed: boolean) => {
+    const sp = id === null ? undefined : st.species.find((s) => s.id === id);
+    if (!sp) return;
+    const [x, y] = toMap(sp.params.m, sp.params.s);
+    g.strokeStyle = css(dashed ? "--accent" : "--fg");
+    g.lineWidth = 2 * dpr;
+    g.setLineDash(dashed ? [3 * dpr, 2 * dpr] : []);
+    g.beginPath();
+    g.arc(px(x), py(y), r * (dashed ? 3.2 : 2.4), 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+  };
+  ring(st.currentId, false);
+  if (st.hoverId !== st.currentId) ring(st.hoverId, true);
+
+  // Keyboard cursor: a small square.
+  if (st.cursor) {
+    const [kx, ky] = st.cursor;
+    const q = 6 * dpr;
+    g.strokeStyle = css("--focus");
+    g.lineWidth = 2 * dpr;
+    g.strokeRect(px(kx) - q, py(ky) - q, 2 * q, 2 * q);
   }
   const [cx, cy] = toMap(st.m, st.s);
   g.strokeStyle = css("--fx-2");
@@ -122,6 +192,12 @@ export function drawMap(c: HTMLCanvasElement, st: MapState): void {
   g.moveTo(px(cx), py(cy) - k);
   g.lineTo(px(cx), py(cy) + k);
   g.stroke();
+}
+
+/** Map units (0..1, y up) to CSS pixels inside the canvas box. */
+export function mapToPointer(c: HTMLCanvasElement, x: number, y: number): [number, number] {
+  const b = c.getBoundingClientRect();
+  return [PAD + x * Math.max(1, b.width - 2 * PAD), PAD + (1 - y) * Math.max(1, b.height - 2 * PAD)];
 }
 
 /** Converts a pointer position on the canvas to map units (0..1, y up). */

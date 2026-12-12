@@ -2,7 +2,7 @@
   "name": "lenia-atlas",
   "version": "0.1.0",
   "private": true,
-  "description": "Lenia Atlas: Bert Chan's Lenia running on the GPU (WebGL2), with kernel and growth controls, share links and a clickable map of 548 catalogued species.",
+  "description": "Lenia Atlas: Bert Chan's Lenia running on the GPU (WebGL2), with a live atlas of 548 catalogued species, a follow camera, kernel and growth controls, share links and Mutate, which finds new creatures.",
   "type": "module",
   "license": "MIT",
   "author": "Vin, Vin's Atelier (https://vwesley.dev)",

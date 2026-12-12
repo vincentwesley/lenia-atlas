@@ -1,6 +1,6 @@
 # CLAUDE.md: Lenia Atlas (Vincent Wesley, cloud sessions)
 
-Lenia Atlas runs Bert Chan's Lenia (continuous cellular automaton) on the GPU with WebGL2: kernel and growth controls, share-by-link, and a clickable parameter map of all 548 species in his catalogue. Built from the `vite-ts` starter. Credit all development and ownership to Vin, Vin's Atelier.
+Lenia Atlas runs Bert Chan's Lenia (continuous cellular automaton) on the GPU with WebGL2: kernel and growth controls, share-by-link, a clickable parameter map of all 548 species in his catalogue with live previews, a follow camera and Mutate (seeded rule nudges tested headless on the GPU; survivors are shareable). Mutants are never written into the species data. Built from the `vite-ts` starter. Credit all development and ownership to Vin, Vin's Atelier.
 
 ## Project rules
 - Read `docs/next-session.md` first; update it when state changes.
