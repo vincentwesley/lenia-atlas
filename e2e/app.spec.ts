@@ -3,6 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 
 const SLOW = { timeout: 45_000 };
 const steps = (page: Page) => page.locator("#world").evaluate((c) => Number((c as HTMLElement).dataset.steps ?? 0));
+// The simulation pauses while the world is off screen (below the atlas on a phone).
+const showWorld = (page: Page) => page.locator("#world").scrollIntoViewIfNeeded();
 const mass = (page: Page) => page.locator("#world").evaluate((c) => Number((c as HTMLElement).dataset.mass ?? 0));
 
 test("Orbium runs on the GPU by default", async ({ page }) => {
@@ -12,6 +14,7 @@ test("Orbium runs on the GPU by default", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("#species-name")).toHaveText("Orbium unicaudatus");
   await expect(page.locator("#world-msg")).toBeHidden();
+  await showWorld(page);
   await expect.poll(() => steps(page), SLOW).toBeGreaterThan(5);
   const m = await mass(page);
   expect(m).toBeGreaterThan(40);
@@ -108,8 +111,11 @@ test("filters: legend toggles, search and specimen plates", async ({ page }) => 
 test("the camera follows the creature", async ({ page }) => {
   await page.goto("/");
   const span = () => page.locator("#world").evaluate((c) => Number((c as HTMLElement).dataset.span ?? 0));
+  await showWorld(page);
   await expect.poll(() => steps(page), SLOW).toBeGreaterThan(5);
-  const world = Number(await page.locator("#stat-world").textContent());
+  // The World stat reads like "256×256".
+  const world = parseInt((await page.locator("#stat-world").textContent())!, 10);
+  expect(world).toBeGreaterThan(0);
   await expect.poll(span).toBeLessThan(world);
   await page.getByLabel("View").selectOption("world");
   await expect.poll(span).toBe(world);

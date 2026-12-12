@@ -454,6 +454,8 @@ function showPreview(sp: Species | null, at?: [number, number]): void {
 function pickSpecies(sp: Species): void {
   loadSpecies(sp);
   els.mapReadout.textContent = `Loaded ${sp.name}.`;
+  // On a phone the world sits below the map (and pauses off screen): bring it into view.
+  revealStage();
 }
 
 /** Sets μ and σ from a map point, rounded to the precision a share link keeps. */

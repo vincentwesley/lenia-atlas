@@ -3,6 +3,8 @@
 @import "./brand/logo.css";
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Component classes set display (hs-chip, hs-btn); the hidden attribute must still win. */
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.5 var(--font-body); }
 h1, h2 { font-family: var(--font-head); margin: 0 0 0.5rem; }
 h2 { font-size: var(--step-2); }
