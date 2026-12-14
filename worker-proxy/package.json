@@ -27,10 +27,10 @@
     "@cloudflare/workers-types": "^5.20261113.1",
     "@eslint/js": "^10.0.1",
     "eslint": "^10.12.0",
-    "knip": "^6.45.1",
+    "knip": "^6.53.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.2",
-    "vitest": "^5.1.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.161.0"
   }
 }
