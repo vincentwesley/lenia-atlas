@@ -49,6 +49,7 @@ void main() {
 }`;
 
 // Draws the world with a four-stop palette, bilinear-sampled by hand (float textures may lack linear filtering).
+// The view is a window on the torus: centre uCenter (cells, row 0 at the top) and uSpan cells across the shorter side.
 const DRAW = `#version 300 es
 precision highp float;
 precision highp int;
@@ -56,6 +57,8 @@ precision highp sampler2D;
 uniform sampler2D uState;
 uniform int uN;
 uniform vec2 uView;
+uniform vec2 uCenter;
+uniform float uSpan;
 uniform vec3 uC0;
 uniform vec3 uC1;
 uniform vec3 uC2;
@@ -65,8 +68,9 @@ out vec4 outColor;
 float cell(ivec2 q) { return texelFetch(uState, q & (uN - 1), 0).r; }
 
 void main() {
-  vec2 uv = gl_FragCoord.xy / uView;
-  vec2 f = vec2(uv.x, 1.0 - uv.y) * float(uN) - 0.5;
+  vec2 d = (gl_FragCoord.xy - 0.5 * uView) / min(uView.x, uView.y);
+  vec2 f = uCenter + vec2(d.x, -d.y) * uSpan - 0.5;
+  f = mod(f, float(uN));
   ivec2 i = ivec2(floor(f));
   vec2 w = fract(f);
   ivec2 o = ivec2(uN);
@@ -79,6 +83,13 @@ void main() {
 const TAP_COLS = 64;
 
 type Rgb = [number, number, number];
+
+/** A window on the world: centre in cells (row 0 at the top) and cells across the canvas's shorter side. */
+export interface View {
+  cx: number;
+  cy: number;
+  span: number;
+}
 
 /** Lenia on the GPU with WebGL2: ping-pong R32F state textures and a tap-list kernel texture. */
 export class GpuLenia {
@@ -110,7 +121,7 @@ export class GpuLenia {
     this.taps = gl.createTexture()!;
     for (const [prog, names] of [
       [this.stepProg, ["uState", "uTaps", "uCount", "uN", "uDt", "uM", "uS", "uGn"]],
-      [this.drawProg, ["uState", "uN", "uView", "uC0", "uC1", "uC2", "uC3"]],
+      [this.drawProg, ["uState", "uN", "uView", "uCenter", "uSpan", "uC0", "uC1", "uC2", "uC3"]],
     ] as const) {
       for (const name of names) this.u[(prog === this.stepProg ? "s." : "d.") + name] = gl.getUniformLocation(prog, name);
     }
@@ -219,9 +230,11 @@ export class GpuLenia {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  draw(palette: [Rgb, Rgb, Rgb, Rgb]): void {
+  /** Draws the world; without a view, the whole torus. */
+  draw(palette: [Rgb, Rgb, Rgb, Rgb], view?: View): void {
     const gl = this.gl;
     if (!this.n) return;
+    const v = view ?? { cx: this.n / 2, cy: this.n / 2, span: this.n };
     const { width, height } = this.canvas;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
@@ -232,6 +245,8 @@ export class GpuLenia {
     gl.uniform1i(this.u["d.uState"], 0);
     gl.uniform1i(this.u["d.uN"], this.n);
     gl.uniform2f(this.u["d.uView"], width, height);
+    gl.uniform2f(this.u["d.uCenter"], v.cx, v.cy);
+    gl.uniform1f(this.u["d.uSpan"], v.span);
     palette.forEach((c, i) => gl.uniform3fv(this.u[`d.uC${i}`], c));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

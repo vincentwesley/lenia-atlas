@@ -1,16 +1,32 @@
 import { animate } from "motion";
 import featuredData from "./lenia/featured.json";
+import { Camera, worldStats } from "./lenia/camera";
 import { GpuLenia, GpuUnsupportedError } from "./lenia/gpu";
-import { GROWTHS, KERNEL_CORES, LIMITS, clamp, formatB, speciesParams } from "./lenia/params";
-import { centreIn, decodeRle, zoomGrid } from "./lenia/rle";
+import { GROWTHS, KERNEL_CORES, LIMITS, clamp, formatB } from "./lenia/params";
+import { centreIn } from "./lenia/rle";
+import { baseParams, scaledPattern } from "./lenia/seed";
 import { decodeShare, encodeShare, withOverrides } from "./lenia/share";
 import type { Params, Species } from "./lenia/types";
-import { GROUPS, drawMap, fromMap, groupColour, groupLabel, nearest, pointerToMap, toMap } from "./ui/atlas";
+import {
+  type Filter,
+  GROUPS,
+  applyFilter,
+  bestMatch,
+  drawMap,
+  fromMap,
+  groupColour,
+  groupLabel,
+  mapToPointer,
+  nearest,
+  pointerToMap,
+  toMap,
+} from "./ui/atlas";
+import { MutationLab, type Mutant } from "./ui/lab";
 import { type Rgb, fitCanvas, worldPalette } from "./ui/palette";
 import { drawGrowth, drawKernel } from "./ui/plots";
+import { LivePreview } from "./ui/preview";
+import { Specimens } from "./ui/specimens";
 
-/** Species with a larger radius are zoomed down to this, as LeniaND.py does, to keep the GPU cost bounded. */
-const RMAX = 18;
 const featured = featuredData as Species[];
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -19,25 +35,32 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const state = {
   catalogue: featured.slice(),
   species: featured[0],
-  params: speciesParams(featured[0]),
+  params: baseParams(featured[0]),
   running: !reducedMotion.matches,
   speed: 1,
+  follow: true,
   catalogueLoaded: false,
 };
+
+const filter: Filter = { hidden: new Set(), query: "" };
 
 let engine: GpuLenia | null = null;
 /** World colours, read from the theme in start() and again on theme change. */
 let palette: [Rgb, Rgb, Rgb, Rgb];
+const camera = new Camera();
 
 const els = {
   world: $<HTMLCanvasElement>("world"),
   msg: $<HTMLParagraphElement>("world-msg"),
   name: $<HTMLSpanElement>("species-name"),
   code: $<HTMLParagraphElement>("species-code"),
+  edited: $<HTMLParagraphElement>("edited"),
+  restore: $<HTMLButtonElement>("restore"),
   play: $<HTMLButtonElement>("play"),
   step: $<HTMLButtonElement>("step"),
   reset: $<HTMLButtonElement>("reset"),
   speed: $<HTMLSelectElement>("speed"),
+  view: $<HTMLSelectElement>("view"),
   time: $<HTMLOutputElement>("stat-time"),
   mass: $<HTMLOutputElement>("stat-mass"),
   size: $<HTMLOutputElement>("stat-world"),
@@ -55,6 +78,12 @@ const els = {
   map: $<HTMLCanvasElement>("map"),
   mapReadout: $<HTMLParagraphElement>("map-readout"),
   legend: $<HTMLUListElement>("map-legend"),
+  count: $<HTMLParagraphElement>("atlas-count"),
+  search: $<HTMLInputElement>("search"),
+  names: $<HTMLDataListElement>("species-names"),
+  preview: $<HTMLDivElement>("map-preview"),
+  previewName: $<HTMLParagraphElement>("preview-name"),
+  previewMeta: $<HTMLParagraphElement>("preview-meta"),
 };
 
 type NumKey = "R" | "T" | "m" | "s";
@@ -65,37 +94,89 @@ const sliders: Record<NumKey, { range: HTMLInputElement; num: HTMLInputElement }
   s: { range: $("s"), num: $("s-num") },
 };
 
+const preview = new LivePreview($("preview-world"), () => palette, () => reducedMotion.matches);
+
+const specimens = new Specimens(
+  { list: $("specimens"), count: $("specimen-count"), more: $("specimens-more") },
+  () => palette,
+  (sp) => {
+    loadSpecies(sp);
+    revealStage();
+  },
+);
+
+const lab = new MutationLab(
+  {
+    button: $("mutate"),
+    strength: $("strength"),
+    progress: $("mutate-progress"),
+    msg: $("mutate-msg"),
+    list: $("mutants"),
+  },
+  {
+    palette: () => palette,
+    parent: () => ({ species: state.species, params: state.params }),
+    load: (m: Mutant) => {
+      loadSpecies(m.species, m.params, true);
+      els.shareMsg.textContent = `Loaded mutant ${m.index}. Copy the share link to keep it.`;
+      revealStage();
+    },
+    copyLink: (m: Mutant) => copyText(linkTo(m.species.id, m.params)),
+    changed: () => renderMap(),
+  },
+);
+
 // ---------- world ----------
 
 function worldSize(maxDim: number): number {
   return maxDim > 160 ? 512 : 256;
 }
 
-/** Seeds the world with the current species, zoomed to the current radius. */
+/** Seeds the world with the current species, zoomed to the current radius, and points the camera at it. */
 function seed(): void {
-  const g = zoomGrid(decodeRle(state.species.cells), state.params.R / state.species.params.R);
+  const g = scaledPattern(state.species, state.params.R);
   const n = worldSize(Math.max(g.w, g.h));
+  const cells = centreIn(g, n);
+  camera.snap(worldStats(cells, n), n, state.params.R, 0);
   if (engine) {
-    engine.load(centreIn(g, n), n);
+    engine.load(cells, n);
     engine.setParams(state.params);
-    engine.draw(palette);
+    draw();
   }
   els.size.value = `${n}×${n}`;
-  massCheck = 0;
+  frameCount = 0;
   updateStats();
 }
 
-function loadSpecies(sp: Species, overrides?: Partial<Params>): void {
+/** Loads a species; `keepMutants` keeps the Mutate strip (loading one of its survivors). */
+function loadSpecies(sp: Species, overrides?: Partial<Params>, keepMutants = false): void {
+  if (!keepMutants && sp.id !== state.species.id) lab.clear();
   state.species = sp;
-  const native = speciesParams(sp);
-  const base = native.R > RMAX ? { ...native, R: RMAX } : native;
-  state.params = withOverrides(base, overrides ?? {});
+  state.params = withOverrides(baseParams(sp), overrides ?? {});
   els.name.textContent = sp.name;
   els.code.textContent = sp.code;
   els.select.value = String(sp.id);
+  specimens.mark(sp.id);
   syncControls();
   seed();
   scheduleHash();
+}
+
+/** Brings the world into view after picking a creature further down the page. */
+function revealStage(): void {
+  const b = els.world.getBoundingClientRect();
+  if (b.top >= 0 && b.bottom <= innerHeight) return;
+  els.world.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "center" });
+}
+
+function view() {
+  return state.follow ? camera : undefined;
+}
+
+function draw(): void {
+  if (!engine) return;
+  engine.draw(palette, view());
+  els.world.dataset.span = String(Math.round(state.follow ? camera.span : engine.n));
 }
 
 // ---------- controls ----------
@@ -134,6 +215,9 @@ function syncControls(): void {
   const nativeR = state.species.params.R;
   els.scaleNote.hidden = p.R === nativeR;
   els.scaleNote.textContent = `Catalogued radius is ${nativeR}. Reset reseeds the creature scaled to radius ${p.R}.`;
+  const edited = encodeShare({ id: 0, params: p }) !== encodeShare({ id: 0, params: baseParams(state.species) });
+  els.edited.hidden = !edited;
+  els.restore.hidden = !edited;
   els.kn.value = String(p.kn);
   els.gn.value = String(p.gn);
   if (els.peaks.children.length !== p.b.length) renderPeaks();
@@ -199,6 +283,7 @@ function renderSpeciesSelect(): void {
   els.select.value = String(state.species.id);
 }
 
+
 // ---------- share links ----------
 
 // The link is written at once, except while a slider drags: then at most every 100 ms (browsers
@@ -231,22 +316,34 @@ async function applyHash(): Promise<boolean> {
   return true;
 }
 
+/** Full address of a creature and rule. */
+const linkTo = (id: number, params: Params) => location.origin + location.pathname + encodeShare({ id, params });
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function copyLink(): Promise<void> {
   hashDirty = true;
   flushHash(true);
-  try {
-    await navigator.clipboard.writeText(location.href);
+  if (await copyText(location.href)) {
     els.shareMsg.textContent = "Link copied.";
     // Springy confirmation via Motion; skipped when the user prefers reduced motion.
     if (!reducedMotion.matches) {
       animate(els.share, { scale: [1.08, 1] }, { type: "spring", stiffness: 500, damping: 15 });
     }
-  } catch {
+  } else {
     els.shareMsg.textContent = `Copy this link: ${location.href}`;
   }
 }
 
-// ---------- catalogue and map ----------
+
+// ---------- catalogue, filter and map ----------
 
 let cataloguePromise: Promise<void> | null = null;
 function loadCatalogue(): Promise<void> {
@@ -259,8 +356,8 @@ function loadCatalogue(): Promise<void> {
       state.catalogue = list;
       state.catalogueLoaded = true;
       renderSpeciesSelect();
-      renderLegend();
-      renderMap();
+      els.names.replaceChildren(...list.map((sp) => new Option(sp.code, sp.name)));
+      applyFilters();
     })
     .catch(() => {
       els.mapReadout.textContent = "The full catalogue did not load. The gallery species are still shown.";
@@ -268,53 +365,124 @@ function loadCatalogue(): Promise<void> {
   return cataloguePromise;
 }
 
+let shown: Species[] = featured.slice();
+let shownIds = new Set(shown.map((s) => s.id));
+
+/** Re-runs the filter for the map, the legend, the count and the specimen plates. */
+function applyFilters(): void {
+  shown = applyFilter(state.catalogue, filter);
+  shownIds = new Set(shown.map((s) => s.id));
+  const total = state.catalogue.length;
+  els.count.textContent = shown.length === total ? `${total} species` : `${shown.length} of ${total} species`;
+  specimens.set(shown, total);
+  renderLegend();
+  renderMap();
+}
+
 function renderLegend(): void {
   els.legend.replaceChildren(
     ...GROUPS.map((g) => {
       const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "legend__btn";
+      btn.setAttribute("aria-pressed", String(!filter.hidden.has(g)));
       const dot = document.createElement("span");
       dot.className = "legend__dot";
       dot.style.background = groupColour(g);
       const count = state.catalogue.filter((s) => s.group === g).length;
-      li.append(dot, `${groupLabel(g)} (${count})`);
+      btn.append(dot, `${groupLabel(g)} (${count})`);
+      btn.addEventListener("click", () => {
+        if (filter.hidden.has(g)) filter.hidden.delete(g);
+        else filter.hidden.add(g);
+        applyFilters();
+        els.legend.querySelectorAll<HTMLButtonElement>("button")[GROUPS.indexOf(g)]?.focus();
+      });
+      li.append(btn);
       return li;
     }),
   );
 }
 
 let mapCursor: [number, number] | null = null;
+let hoverId: number | null = null;
+
 function renderMap(): void {
-  drawMap(els.map, { species: state.catalogue, currentId: state.species.id, m: state.params.m, s: state.params.s });
+  drawMap(els.map, {
+    species: state.catalogue,
+    shown: shownIds,
+    currentId: state.species.id,
+    hoverId,
+    m: state.params.m,
+    s: state.params.s,
+    cursor: mapCursor,
+    mutants: lab.survivors.map((m) => m.params),
+  });
 }
 
-function describe(x: number, y: number): string {
+function describe(x: number, y: number, near: Species | null): string {
   const { m, s } = fromMap(x, y);
-  const near = nearest(state.catalogue, x, y, 0.03);
   return `μ ${m.toFixed(3)}, σ ${s.toFixed(4)}${near ? ` · ${near.name}` : ""}`;
+}
+
+/** Shows the live preview for a species next to a point (CSS pixels inside the map), or hides it. */
+function showPreview(sp: Species | null, at?: [number, number]): void {
+  if (hoverId !== (sp?.id ?? null)) {
+    hoverId = sp?.id ?? null;
+    renderMap();
+  }
+  if (!sp || !at) {
+    els.preview.hidden = true;
+    preview.hide();
+    return;
+  }
+  els.previewName.textContent = sp.name;
+  els.previewMeta.textContent = `${sp.code} · ${sp.family}`;
+  els.preview.hidden = false;
+  // Beside the point, flipped to stay inside the map.
+  const box = els.map.getBoundingClientRect();
+  const w = els.preview.offsetWidth;
+  const h = els.preview.offsetHeight;
+  const gap = 16;
+  const left = at[0] + gap + w > box.width ? at[0] - gap - w : at[0] + gap;
+  const top = clamp(at[1] - h / 2, 0, Math.max(0, box.height - h));
+  els.preview.style.left = `${Math.max(0, left)}px`;
+  els.preview.style.top = `${top}px`;
+  preview.show(sp);
 }
 
 function pickSpecies(sp: Species): void {
   loadSpecies(sp);
   els.mapReadout.textContent = `Loaded ${sp.name}.`;
+  // On a phone the world sits below the map (and pauses off screen): bring it into view.
+  revealStage();
 }
 
 /** Sets μ and σ from a map point, rounded to the precision a share link keeps. */
 function setFromMap(x: number, y: number): void {
   const { m, s } = fromMap(x, y);
   setParams({ m: Math.round(m * 1000) / 1000, s: Math.round(s * 10000) / 10000 });
+  els.mapReadout.textContent = `Trying μ ${state.params.m}, σ ${state.params.s} on ${state.species.name}.`;
 }
 
 function mapPick(x: number, y: number): void {
-  const near = nearest(state.catalogue, x, y, 0.02);
+  const near = nearest(shown, x, y, 0.02);
   if (near) return pickSpecies(near);
   setFromMap(x, y);
-  els.mapReadout.textContent = `Trying μ ${state.params.m}, σ ${state.params.s} on ${state.species.name}.`;
 }
 
 function setupMap(): void {
   els.map.addEventListener("pointermove", (e) => {
     const [x, y] = pointerToMap(els.map, e.clientX, e.clientY);
-    els.map.title = describe(x, y);
+    const near = nearest(shown, x, y, 0.02);
+    els.map.title = describe(x, y, near);
+    // Touch has no hover: a tap loads straight away.
+    if (e.pointerType === "touch") return;
+    const b = els.map.getBoundingClientRect();
+    showPreview(near, [e.clientX - b.left, e.clientY - b.top]);
+  });
+  els.map.addEventListener("pointerleave", () => {
+    if (!mapCursor) showPreview(null);
   });
   els.map.addEventListener("click", (e) => mapPick(...pointerToMap(els.map, e.clientX, e.clientY)));
   els.map.addEventListener("keydown", (e) => {
@@ -327,37 +495,64 @@ function setupMap(): void {
       ArrowUp: [0, step],
       ArrowDown: [0, -step],
     };
+    const near = nearest(shown, x, y);
     if (moves[e.key]) {
       e.preventDefault();
       mapCursor = [clamp(x + moves[e.key][0], 0, 1), clamp(y + moves[e.key][1], 0, 1)];
-      setFromMap(...mapCursor);
-      els.mapReadout.textContent = describe(...mapCursor);
+      const hit = nearest(shown, ...mapCursor);
+      els.mapReadout.textContent = describe(...mapCursor, hit);
+      showPreview(hit, hit ? mapToPointer(els.map, ...toMap(hit.params.m, hit.params.s)) : undefined);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const near = nearest(state.catalogue, x, y);
       if (near) pickSpecies(near);
+    } else if (e.key === "t" || e.key === "T") {
+      e.preventDefault();
+      setFromMap(x, y);
+    } else if (e.key === "Escape") {
+      showPreview(null);
     }
   });
-  els.map.addEventListener("blur", () => (mapCursor = null));
+  els.map.addEventListener("blur", () => {
+    mapCursor = null;
+    showPreview(null);
+  });
+}
+
+function setupSearch(): void {
+  els.search.addEventListener("input", () => {
+    filter.query = els.search.value;
+    applyFilters();
+  });
+  els.search.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const sp = bestMatch(shown, els.search.value) ?? bestMatch(state.catalogue, els.search.value);
+    if (sp) {
+      pickSpecies(sp);
+    } else {
+      els.mapReadout.textContent = `No species matches “${els.search.value}”.`;
+    }
+  });
 }
 
 // ---------- loop ----------
 
-let massCheck = 0;
+let frameCount = 0;
 function updateStats(): void {
   if (!engine) return;
   els.time.value = (engine.steps / state.params.T).toFixed(1);
 }
 
-function readMass(): void {
+/** Reads the world back (slow): mass for the stats, centre and spread for the camera. */
+function readWorld(): void {
   if (!engine) return;
-  let m = 0;
-  for (const v of engine.read()) m += v;
-  els.mass.value = m.toFixed(1);
-  els.world.dataset.mass = String(m);
+  const s = worldStats(engine.read(), engine.n);
+  camera.observe(s, engine.steps, state.params.R);
+  els.mass.value = s.mass.toFixed(1);
+  els.world.dataset.mass = String(s.mass);
   els.world.dataset.steps = String(engine.steps);
-  els.msg.hidden = m > 1e-3;
-  if (m <= 1e-3) els.msg.textContent = "It died out. Reset, or pick other values.";
+  els.msg.hidden = s.mass > 1e-3;
+  if (s.mass <= 1e-3) els.msg.textContent = "It died out. Reset, or pick other values.";
 }
 
 /** The simulation runs only while the world is on screen, so scrolling away frees the GPU for the rest of the page. */
@@ -366,15 +561,20 @@ let worldVisible = true;
 function frame(): void {
   flushHash();
   if (engine && worldVisible) {
-    if (fitCanvas(els.world)) engine.draw(palette);
+    let dirty = fitCanvas(els.world);
     if (state.running) {
       // Keep each frame under about 300M texture reads so big kernels on big worlds don't stall the GPU.
       engine.step(Math.max(1, Math.min(state.speed, Math.floor(3e8 / Math.max(1, engine.cost)))));
-      engine.draw(palette);
       updateStats();
-      if (++massCheck % 20 === 1) readMass();
+      // Read often enough for the camera to keep up; big worlds read less (the read is the slow part).
+      if (++frameCount % (engine.n > 256 ? 20 : 10) === 1) readWorld();
+      dirty = true;
     }
+    if (state.follow && state.running) camera.advance(engine.steps, !reducedMotion.matches);
+    if (dirty) draw();
   }
+  preview.tick();
+  lab.tick();
   requestAnimationFrame(frame);
 }
 
@@ -387,9 +587,12 @@ function setRunning(on: boolean): void {
 
 export function redrawForTheme(): void {
   palette = worldPalette();
-  engine?.draw(palette);
+  draw();
   syncControls();
   renderLegend();
+  specimens.redraw();
+  preview.redraw();
+  lab.redraw();
 }
 
 export async function start(): Promise<void> {
@@ -406,24 +609,34 @@ export async function start(): Promise<void> {
     const sp = state.catalogue.find((s) => s.id === id);
     if (sp) loadSpecies(sp);
   });
+  els.restore.addEventListener("click", () => loadSpecies(state.species, undefined, true));
   els.play.addEventListener("click", () => setRunning(!state.running));
   els.step.addEventListener("click", () => {
     setRunning(false);
     engine?.step(1);
-    engine?.draw(palette);
     updateStats();
-    readMass();
+    readWorld();
+    if (state.follow) camera.advance(engine?.steps ?? 0, false);
+    draw();
   });
   els.reset.addEventListener("click", () => {
     seed();
-    readMass();
+    readWorld();
   });
   els.speed.addEventListener("change", () => (state.speed = Number(els.speed.value)));
+  els.view.addEventListener("change", () => {
+    state.follow = els.view.value === "follow";
+    if (state.follow && engine) {
+      camera.snap(worldStats(engine.read(), engine.n), engine.n, state.params.R, engine.steps);
+    }
+    draw();
+  });
   els.share.addEventListener("click", copyLink);
   window.addEventListener("hashchange", () => void applyHash());
   setupMap();
+  setupSearch();
   renderSpeciesSelect();
-  renderLegend();
+  applyFilters();
 
   try {
     fitCanvas(els.world);
@@ -445,7 +658,7 @@ export async function start(): Promise<void> {
   new IntersectionObserver(([e]) => (worldVisible = e.isIntersecting)).observe(els.world);
   setRunning(state.running);
   if (!(await applyHash())) loadSpecies(featured[0]);
-  readMass();
+  readWorld();
   requestAnimationFrame(frame);
   void loadCatalogue();
 }

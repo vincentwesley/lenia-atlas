@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Lenia Atlas: Bert Chan's continuous cellular automaton running on the GPU, with kernel and growth controls, share links and a map of 548 catalogued species.">
+  <meta name="description" content="Lenia Atlas: Bert Chan's continuous cellular automaton running on the GPU, with a live map of 548 catalogued species, kernel and growth controls, share links and Mutate, which finds new creatures.">
   <meta name="author" content="Vin, Vin's Atelier">
   <link rel="author" href="/humans.txt">
   <meta name="theme-color" content="#11150e">
@@ -11,17 +11,42 @@
   <script src="/theme-init.js"></script>
 </head>
 <body>
-  <a class="hs-skip" href="#stage">Skip to the simulation</a>
+  <a class="hs-skip" href="#atlas">Skip to the atlas</a>
   <header class="top">
     <p class="hs-eyebrow">Vin's Atelier</p>
     <h1>Lenia Atlas</h1>
     <button id="theme" class="hs-btn" type="button" aria-pressed="false">Light theme</button>
   </header>
   <main class="layout">
+    <section class="hs-card atlas" id="atlas" aria-labelledby="h-atlas">
+      <div class="card-head">
+        <h2 id="h-atlas">Atlas of species</h2>
+        <p class="hs-chip" id="atlas-count">8 species</p>
+      </div>
+      <p class="note">Every catalogued species by growth centre &mu; and width &sigma; (log scales). Point at a dot to watch it live, click to load it, or click empty space to try those values on the current creature. With the map focused, arrow keys move the cursor, Enter loads the nearest species and T tries the cursor&rsquo;s values.</p>
+      <div class="filters">
+        <label class="field field--search" for="search">Find a species</label>
+        <input id="search" type="search" list="species-names" placeholder="Name, code or family" autocomplete="off" spellcheck="false" aria-describedby="search-hint">
+        <datalist id="species-names"></datalist>
+        <p id="search-hint" class="sr-only">Press Enter to load the best match.</p>
+      </div>
+      <div class="map">
+        <canvas id="map" tabindex="0" role="img" aria-label="Parameter map of mu against sigma"></canvas>
+        <div id="map-preview" class="preview" hidden aria-hidden="true">
+          <canvas id="preview-world" width="320" height="320"></canvas>
+          <p class="preview__name" id="preview-name"></p>
+          <p class="preview__meta mono" id="preview-meta"></p>
+        </div>
+      </div>
+      <p id="map-readout" class="map__readout mono" aria-live="polite"></p>
+      <ul id="map-legend" class="legend" aria-label="Orders shown"></ul>
+    </section>
+
     <section class="hs-card stage" id="stage" aria-labelledby="h-stage" tabindex="-1">
-      <div class="stage__head">
+      <div class="card-head">
         <h2 id="h-stage"><span id="species-name">Orbium unicaudatus</span></h2>
         <p class="hs-chip" id="species-code">O2u</p>
+        <p class="hs-chip hs-chip--edited" id="edited" hidden>Edited rule</p>
       </div>
       <div class="world">
         <canvas id="world" role="img" aria-label="Lenia world"></canvas>
@@ -31,12 +56,20 @@
         <button id="play" class="hs-btn" type="button">Pause</button>
         <button id="step" class="hs-btn hs-btn--quiet" type="button">Step</button>
         <button id="reset" class="hs-btn hs-btn--quiet" type="button">Reset</button>
+      </div>
+      <div class="toolbar toolbar--fields">
         <label class="field field--inline">Speed
           <select id="speed">
             <option value="1" selected>1 step per frame</option>
             <option value="2">2 steps per frame</option>
             <option value="4">4 steps per frame</option>
             <option value="8">8 steps per frame</option>
+          </select>
+        </label>
+        <label class="field field--inline">View
+          <select id="view">
+            <option value="follow" selected>Follow the creature</option>
+            <option value="world">Whole world</option>
           </select>
         </label>
       </div>
@@ -51,12 +84,31 @@
       </div>
     </section>
 
+    <section class="hs-card mutate" id="mutate-card" aria-labelledby="h-mutate">
+      <h2 id="h-mutate">Mutate</h2>
+      <p class="note">Nudges the current rule eight ways, runs each nudge on its own for 20 units of time, and keeps the creatures that survive. Their dots show on the map as diamonds.</p>
+      <div class="toolbar">
+        <button id="mutate" class="hs-btn" type="button">Mutate</button>
+        <label class="field field--inline">Nudge
+          <select id="strength">
+            <option value="small">Small</option>
+            <option value="medium" selected>Medium</option>
+            <option value="large">Large</option>
+          </select>
+        </label>
+      </div>
+      <progress id="mutate-progress" class="progress" max="1" value="0" hidden aria-label="Mutate progress"></progress>
+      <p id="mutate-msg" class="mutate__msg" role="status"></p>
+      <ol id="mutants" class="mutants" aria-label="Survivors"></ol>
+    </section>
+
     <section class="hs-card controls" aria-labelledby="h-controls">
       <h2 id="h-controls">Rule</h2>
       <label class="field">Creature
         <select id="species"></select>
       </label>
       <p id="scale-note" class="note" hidden></p>
+      <p><button id="restore" class="hs-btn hs-btn--quiet" type="button" hidden>Restore the catalogued rule</button></p>
 
       <fieldset class="group">
         <legend>Kernel</legend>
@@ -100,20 +152,19 @@
       </fieldset>
     </section>
 
-    <section class="hs-card atlas" aria-labelledby="h-atlas">
-      <h2 id="h-atlas">Parameter map</h2>
-      <p class="note">Every catalogued species by growth centre &mu; and width &sigma; (log scales). Click a dot to load it, or click empty space to try those values on the current creature. With the map focused, arrow keys move the cross and Enter loads the nearest species.</p>
-      <div class="map">
-        <canvas id="map" tabindex="0" role="img" aria-label="Parameter map of mu against sigma"></canvas>
+    <section class="hs-card specimens-card" aria-labelledby="h-specimens">
+      <div class="card-head">
+        <h2 id="h-specimens">Specimens</h2>
+        <p id="specimen-count" class="note specimens__count" role="status"></p>
       </div>
-      <p id="map-readout" class="map__readout mono" aria-live="polite"></p>
-      <ul id="map-legend" class="legend"></ul>
+      <ul id="specimens" class="specimens"></ul>
+      <button id="specimens-more" class="hs-btn hs-btn--quiet" type="button" hidden>Show more</button>
     </section>
 
     <section class="hs-card about" aria-labelledby="h-about">
       <h2 id="h-about">About Lenia</h2>
       <p>Lenia is a continuous cellular automaton created by Bert Wang-Chak Chan. Each cell holds a value between 0 and 1; every step, a ring-shaped kernel sums its neighbourhood and a growth function decides whether it grows or fades.</p>
-      <p>The rule definitions and all 548 species here come from Bert Chan's <a href="https://github.com/Chakazul/Lenia" target="_blank" rel="noopener noreferrer">Lenia repository</a> (MIT licence, copyright 2018 Bert Chan). Read the paper: <a href="https://arxiv.org/abs/1812.05433" target="_blank" rel="noopener noreferrer">Lenia: Biology of Artificial Life</a>, Complex Systems 28(3), 2019.</p>
+      <p>The rule definitions and all 548 species here come from Bert Chan&rsquo;s <a href="https://github.com/Chakazul/Lenia" target="_blank" rel="noopener noreferrer">Lenia repository</a> (MIT licence, copyright 2018 Bert Chan). Read the paper: <a href="https://arxiv.org/abs/1812.05433" target="_blank" rel="noopener noreferrer">Lenia: Biology of Artificial Life</a>, Complex Systems 28(3), 2019. Mutants are new rules found by Lenia Atlas; they are not part of the catalogue.</p>
       <p>Lenia Atlas is an independent fan project and is not affiliated with or endorsed by Bert Chan.</p>
     </section>
   </main>
@@ -155,9 +206,9 @@
           <li><a href="https://www.instagram.com/vinnql/" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1" class="fill"/></svg>
             <span>@vinnql</span><span class="sr-only"> on Instagram</span></a></li>
-          <li><a href="https://x.com/Vin_Koe" target="_blank" rel="noopener">
+          <li><a href="https://x.com/Vinnql_" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="fill" d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"/></svg>
-            <span>@Vin_Koe</span><span class="sr-only"> on X (Twitter)</span></a></li>
+            <span>@Vinnql_</span><span class="sr-only"> on X (Twitter)</span></a></li>
         </ul>
       </div>
     </div>

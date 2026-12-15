@@ -2,10 +2,10 @@
 
 ## Status
 - Status: In review
-- Updated: 2026-12-11
-- This session: First run (vite-ts at root); GPU Lenia with gallery of 8 species, kernel and growth controls, share links, clickable parameter map of all 548 species, README, demo GIF, tests. PR #9 is up to date with main, CI green, ready for review; Cloudflare steps below.
-- Next step: Vin merges PR #9, then connects the repo to Cloudflare Pages (steps below) for the public URL.
-- Waiting on Vin: merge PR #9; connect Cloudflare Pages and share the URL; close the 8 stale Dependabot PRs for the removed starter folders.
+- Updated: 2026-12-12
+- This session: Upgrade past Done when (Vin said yes): live map previews, order and name filters, specimen wall, follow camera, and Mutate (finds surviving new creatures from the current rule). Draft PR on top of PR #9.
+- Next step: Vin merges PR #9, then reviews the upgrade draft PR in a browser and marks it ready (automerge then merges it after CI).
+- Waiting on Vin: merge PR #9; connect Cloudflare Pages and share the URL; close the 8 stale Dependabot PRs; check the upgrade draft PR visually (no browser in cloud sessions).
 
 ## Deploy: connect Cloudflare Pages (Vin, once, after merging PR #9)
 1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Import an existing Git repository**.
@@ -28,10 +28,13 @@ Alternative (what `wrangler.jsonc` is set up for): **Create** > **Workers** > **
 - Shader changes: the GLSL lives in `src/lenia/gpu.ts`; keep it identical in effect to `src/lenia/cpu.ts`.
 
 ## Current state
+- Upgrade branch `claude/project-thread-n94shg` (draft PR into PR #9's branch): `src/lenia/camera.ts`, `mutate.ts`, `seed.ts`, `src/ui/preview.ts`, `lab.ts`, `specimens.ts`, `thumbs.ts`. Mutate thresholds were calibrated with the CPU reference (`tests/mutate.test.ts`).
 - Everything in the Done when line is built except the public URL (needs Cloudflare, Vin's step).
 - PR #9 merges `main` (Safety rules in CLAUDE.md, patched lockfile) and fixes a share-link e2e failure; the removed starter folders' lockfile updates were dropped with the folders.
 - GPU shaders were checked against a NumPy version of `LeniaND.py` under Mesa (max error about 1e-5 after 100 steps for 8 species). No local browser was available in the cloud session, so the UI itself was first exercised by CI's Playwright run.
 
 ## Known gaps
+0. The upgrade (previews, follow camera, Mutate, specimens) was checked with unit tests, typecheck, lint, build and budgets only; its e2e tests first run in CI. JS bundle is 118.4 of 120 KB: little room left.
 1. After deploy: tick the Done when line (public URL) and mark the inbox row Done.
 2. Demo GIF shows the simulation, not the UI; a screen capture of the live site could replace it later.
+3. 2026-12-15: main got the @Vinnql_ X link in the starter folders (#17), which made PR #9 conflict (modify/delete). Branch `claude/project-thread-tr22td` merges main into #9 (starters stay removed, root credits take @Vinnql_); the same X link fix is on the upgrade branch so the two merge cleanly.
