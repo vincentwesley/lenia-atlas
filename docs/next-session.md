@@ -35,3 +35,4 @@ Alternative (what `wrangler.jsonc` is set up for): **Create** > **Workers** > **
 ## Known gaps
 1. After deploy: tick the Done when line (public URL) and mark the inbox row Done.
 2. Demo GIF shows the simulation, not the UI; a screen capture of the live site could replace it later.
+3. 2026-12-15: main got the @Vinnql_ X link in the starter folders (#17), which made PR #9 conflict (modify/delete). Branch `claude/project-thread-tr22td` merges main into #9 (starters stay removed, root credits take @Vinnql_); the same X link fix is on the upgrade branch so the two merge cleanly.
