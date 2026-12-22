@@ -6,6 +6,14 @@ Bert Chan's [Lenia](https://github.com/Chakazul/Lenia), a continuous cellular au
 
 The GIF is rendered by the project's reference simulation (`npm run demo-gif`) with the same rule the app runs on the GPU.
 
+| The atlas and the follow camera | Mutate |
+|---|---|
+| ![The atlas of species beside Orbium unicaudatus, dark theme](docs/screenshots/desktop-dark.png) | ![Mutate after eight nudges of Orbium: four survivors](docs/screenshots/mutate.png) |
+| **Specimens** | **Light theme and phone** |
+| ![The specimen wall](docs/screenshots/specimens.png) | ![Light theme](docs/screenshots/desktop-light.png) |
+
+<img src="docs/screenshots/phone-dark.png" alt="Phone layout at 375 px" width="300">
+
 ## Features
 - **GPU simulation:** WebGL2 fragment shaders step the world (direct kernel convolution on a torus, R32F state). Checked against a NumPy FFT implementation of Bert Chan's `LeniaND.py` to about 1e-5 over 100 steps.
 - **Gallery:** Orbium unicaudatus, Orbium bicaudatus, Gyrorbium gyrans, Scutium solidus, Paraptera arcus labens, Helicium solidus, Kronium solidus and Hydrogeminium natans.
