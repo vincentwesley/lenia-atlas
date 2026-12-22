@@ -35,6 +35,42 @@ test("sliders change the rule and the share link", async ({ page }) => {
   await expect(page).toHaveURL(/kn=2/);
 });
 
+test("a long slider drag on a browser that caps address updates keeps the page running and the link catches up", async ({ page }) => {
+  // Safari throws after 100 replaceState calls in 30 s; this cap is smaller so the test is quick.
+  await page.addInitScript(() => {
+    const orig = history.replaceState.bind(history);
+    const calls: number[] = [];
+    history.replaceState = (...a: Parameters<History["replaceState"]>) => {
+      const now = performance.now();
+      while (calls.length && now - calls[0]! > 30_000) calls.shift();
+      if (calls.length >= 20) throw new DOMException("Attempt to use history.replaceState() more than 20 times per 30 seconds", "SecurityError");
+      calls.push(now);
+      orig(...a);
+    };
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await showWorld(page);
+  await expect.poll(() => steps(page), SLOW).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Pause" }).click(); // keeps frames cheap on a software GPU
+  // A few seconds of dragging: an input event every 60 ms, as a slider sends while the pointer moves. Ends on 0.158.
+  await page.locator("#m").evaluate((el) => new Promise<void>((done) => {
+    let i = 0;
+    const tick = () => {
+      (el as HTMLInputElement).value = (0.12 + (i % 20) * 0.002).toFixed(3);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      if (++i < 60) setTimeout(tick, 60); else done();
+    };
+    tick();
+  }));
+  await expect(page).toHaveURL(/m=0\.158(&|$)/, SLOW); // the frame loop still runs and writes the last value
+  const before = await steps(page);
+  await page.getByRole("button", { name: "Step" }).click();
+  await expect.poll(() => steps(page), SLOW).toBeGreaterThan(before);
+  expect(errors).toEqual([]);
+});
+
 test("a share link restores species and rule", async ({ page }) => {
   await page.goto("/#id=0&R=13&T=10&b=1&m=0.142&s=0.016&kn=1&gn=1");
   await expect(page.getByLabel("Centre mu value")).toHaveValue("0.142");

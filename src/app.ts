@@ -197,7 +197,7 @@ function setupSlider(key: NumKey): void {
   num.addEventListener("change", () => (num.value = String(state.params[key])));
 }
 
-/** `drag` marks a stream of slider input, which updates the link at most every 100 ms. */
+/** `drag` marks a stream of slider input, which updates the link at most every HASH_GAP_MS. */
 function setParams(patch: Partial<Params>, drag = false): void {
   state.params = withOverrides(state.params, patch);
   engine?.setParams(state.params);
@@ -295,12 +295,23 @@ function scheduleHash(drag = false): void {
   flushHash(!drag);
 }
 
+/**
+ * Safari throws a SecurityError after 100 history.replaceState calls in 30 s, and this runs inside the frame loop:
+ * an uncaught throw stopped the loop, so a long slider drag froze the simulation. Writes during a drag are spaced to stay
+ * under the cap, and a refused write is retried on a later frame instead of throwing.
+ */
+const HASH_GAP_MS = 350;
 function flushHash(force = false): void {
-  if (!hashDirty || (!force && performance.now() - lastHashWrite < 100)) return;
+  if (!hashDirty || (!force && performance.now() - lastHashWrite < HASH_GAP_MS)) return;
   hashDirty = false;
   lastHashWrite = performance.now();
   const hash = encodeShare({ id: state.species.id, params: state.params });
-  if (location.hash !== hash) history.replaceState(null, "", hash);
+  if (location.hash === hash) return;
+  try {
+    history.replaceState(null, "", hash);
+  } catch {
+    hashDirty = true;
+  }
 }
 
 async function applyHash(): Promise<boolean> {
