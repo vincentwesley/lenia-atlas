@@ -9,4 +9,9 @@ Done when: live at a public URL with Orbium and a few other Lenia creatures runn
 - Share: URL hash `#id=&R=&T=&b=&m=&s=&kn=&gn=`.
 - Deploy: Cloudflare Git integration (Vin connects it). No Actions deploy workflow.
 
-Skipped on purpose: painting cells, multi-channel/multi-kernel Lenia, computed survival maps (past the finish line).
+Upgrade past Done when (Vin's yes, 2026-12-12: "really good, not thin"):
+- Atlas first: the map leads the page, with a live GPU preview on hover or keyboard focus, filters by order and by name/code/family, and a specimen wall of still pictures (`src/ui/preview.ts`, `src/ui/specimens.ts`, `src/ui/thumbs.ts`).
+- Follow camera (`src/lenia/camera.ts`): circular-mean centroid and radius of gyration on the torus, span fitted to the creature, velocity prediction.
+- Mutate (`src/lenia/mutate.ts`, `src/ui/lab.ts`): seeded nudges of mu, sigma, ring peaks and R; headless trials classify each as glides / circles / stays / died / spread; survivors are shareable.
+
+Skipped on purpose: painting cells, multi-channel/multi-kernel Lenia, full computed survival maps.

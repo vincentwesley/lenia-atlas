@@ -3,6 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 
 const SLOW = { timeout: 45_000 };
 const steps = (page: Page) => page.locator("#world").evaluate((c) => Number((c as HTMLElement).dataset.steps ?? 0));
+// The simulation pauses while the world is off screen (below the atlas on a phone).
+const showWorld = (page: Page) => page.locator("#world").scrollIntoViewIfNeeded();
 const mass = (page: Page) => page.locator("#world").evaluate((c) => Number((c as HTMLElement).dataset.mass ?? 0));
 
 test("Orbium runs on the GPU by default", async ({ page }) => {
@@ -12,6 +14,7 @@ test("Orbium runs on the GPU by default", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("#species-name")).toHaveText("Orbium unicaudatus");
   await expect(page.locator("#world-msg")).toBeHidden();
+  await showWorld(page);
   await expect.poll(() => steps(page), SLOW).toBeGreaterThan(5);
   const m = await mass(page);
   expect(m).toBeGreaterThan(40);
@@ -67,6 +70,75 @@ test("the parameter map is clickable", async ({ page }) => {
   await map.press("Enter");
   await expect(page.locator("#map-readout")).toContainText("Loaded");
   expect(box.width).toBeGreaterThan(200);
+});
+
+test("pointing the keyboard at a species shows its live preview", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#map-legend li")).toHaveCount(6, SLOW);
+  const map = page.locator("#map");
+  await map.focus();
+  await map.press("ArrowRight");
+  await expect(page.locator("#map-preview")).toBeVisible();
+  await expect(page.locator("#preview-name")).not.toBeEmpty();
+  await map.press("Escape");
+  await expect(page.locator("#map-preview")).toBeHidden();
+});
+
+test("filters: legend toggles, search and specimen plates", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#map-legend li")).toHaveCount(6, SLOW);
+  await expect(page.locator("#atlas-count")).toHaveText("548 species", SLOW);
+  const orbi = page.locator("#map-legend button").first();
+  await expect(orbi).toHaveAttribute("aria-pressed", "true");
+  await orbi.click();
+  await expect(orbi).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#atlas-count")).toContainText(" of 548");
+  await orbi.click();
+  await expect(page.locator("#atlas-count")).toHaveText("548 species");
+
+  await page.getByLabel("Find a species").fill("S1v");
+  await page.getByLabel("Find a species").press("Enter");
+  await expect(page.locator("#species-name")).toHaveText("Scutium valvatus");
+  await page.getByLabel("Find a species").fill("");
+
+  const plate = page.locator("#specimens .specimen").nth(2);
+  const name = (await plate.locator(".specimen__name").textContent())!;
+  await plate.click();
+  await expect(page.locator("#species-name")).toHaveText(name);
+  await expect(plate).toHaveAttribute("aria-current", "true");
+});
+
+test("the camera follows the creature", async ({ page }) => {
+  await page.goto("/");
+  const span = () => page.locator("#world").evaluate((c) => Number((c as HTMLElement).dataset.span ?? 0));
+  await showWorld(page);
+  await expect.poll(() => steps(page), SLOW).toBeGreaterThan(5);
+  // The World stat reads like "256×256".
+  const world = parseInt((await page.locator("#stat-world").textContent())!, 10);
+  expect(world).toBeGreaterThan(0);
+  await expect.poll(span).toBeLessThan(world);
+  await page.getByLabel("View").selectOption("world");
+  await expect.poll(span).toBe(world);
+});
+
+test("Mutate finds surviving creatures that load and share", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Software WebGL is slow; one run is enough.");
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await expect.poll(() => steps(page), SLOW).toBeGreaterThan(5);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByLabel("Nudge").selectOption("small");
+  await page.getByRole("button", { name: "Mutate", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Mutate", exact: true })).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator("#mutate-msg")).toContainText("survived");
+  const first = page.locator("#mutants .mutant").first();
+  await expect(first).toBeVisible();
+  const before = page.url();
+  await first.getByRole("button", { name: /^Load/ }).click();
+  await expect(page.locator("#edited")).toBeVisible();
+  await expect.poll(() => page.url()).not.toBe(before);
+  await page.getByRole("button", { name: "Restore the catalogued rule" }).click();
+  await expect(page.locator("#edited")).toBeHidden();
 });
 
 for (const theme of ["dark", "light"] as const) {
