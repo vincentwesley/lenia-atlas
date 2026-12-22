@@ -1,11 +1,11 @@
 > Update at the end of any session that changed state. Keep it lean.
 
 ## Status
-- Status: In review
-- Updated: 2026-12-21
-- This session (21 Dec, manager): added `.devpulse.json` so the DevPulse hub shows a one-line description and a cover picture for this project (the repo has no GitHub description). Earlier: screenshots of the upgrade (#16) taken in a cloud browser (desktop dark and light, Mutate with survivors, specimens, phone) and added to the README in a draft PR into #16's branch, so it can be checked without a browser.
-- Next step: Vin merges PR #9 (after #19), then looks at #16's screenshots and marks it ready (automerge then merges it after CI), then this screenshots PR.
-- Waiting on Vin: merge #19 then PR #9; connect Cloudflare Pages and share the URL; close the 8 stale Dependabot PRs; look over #16 (screenshots in the README) and mark it ready.
+- Status: Shipped
+- Updated: 2026-12-23
+- This session (23 Dec, builder bug hunt): fix for Safari freezing the simulation after a long slider drag (Safari caps address updates at 100 per 30 s and the throw stopped the frame loop); draft PR from branch fix/lenia-hash-cap (not claude/, so automerge leaves it). Earlier: #9, #16, #21 merged; live on Cloudflare Pages.
+- Next step: Vin merges the fix/lenia-hash-cap draft; then only real bugs.
+- Waiting on Vin: merge that draft; Dependabot #22 and #23.
 
 ## Deploy: connect Cloudflare Pages (Vin, once, after merging PR #9)
 1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Import an existing Git repository**.
