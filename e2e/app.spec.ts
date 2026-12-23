@@ -149,3 +149,69 @@ for (const theme of ["dark", "light"] as const) {
     expect(violations).toEqual([]);
   });
 }
+
+test("hands: soup, clear, paint, erase and drop change the world", async ({ page }) => {
+  await page.goto("/");
+  await showWorld(page);
+  await expect.poll(() => steps(page), SLOW).toBeGreaterThan(2);
+  await page.getByRole("button", { name: "Pause" }).click();
+  const world = page.locator("#world");
+
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.locator("#view")).toHaveValue("world");
+  await expect.poll(() => mass(page)).toBeLessThan(0.01);
+  await expect(page.locator("#hands-msg")).toContainText("Cleared");
+
+  // paint a stroke across the middle
+  await page.getByRole("radio", { name: "Paint" }).check({ force: true });
+  await showWorld(page);
+  const b = (await world.boundingBox())!;
+  await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * 0.7, b.y + b.height * 0.5, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => mass(page)).toBeGreaterThan(5);
+  const painted = await mass(page);
+
+  // erase over the same stroke
+  await page.getByRole("radio", { name: "Erase" }).check({ force: true });
+  await page.locator("#brush").selectOption({ label: "Large" });
+  await showWorld(page);
+  const e = (await world.boundingBox())!;
+  await page.mouse.move(e.x + e.width * 0.25, e.y + e.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(e.x + e.width * 0.75, e.y + e.height * 0.5, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(() => mass(page)).toBeLessThan(painted / 2);
+
+  // drop two creatures (one by click, one by button) onto a clear dish
+  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("radio", { name: "Drop" }).check({ force: true });
+  await world.click({ position: { x: b.width * 0.25, y: b.height * 0.25 } });
+  await expect.poll(() => mass(page)).toBeGreaterThan(30);
+  const one = await mass(page);
+  await page.getByRole("button", { name: "Drop one more" }).click();
+  await expect.poll(() => mass(page)).toBeGreaterThan(one * 1.5);
+
+  await page.getByRole("button", { name: "Random soup" }).click();
+  await expect.poll(() => mass(page)).toBeGreaterThan(one);
+  await page.getByRole("button", { name: "Play" }).click();
+  const t0 = await steps(page);
+  await expect.poll(() => steps(page), SLOW).toBeGreaterThan(t0);
+});
+
+test("record a clip saves a video of the world", async ({ page }) => {
+  await page.goto("/");
+  await showWorld(page);
+  await expect.poll(() => steps(page), SLOW).toBeGreaterThan(2);
+  const rec = page.getByRole("button", { name: "Record a clip" });
+  test.skip(!(await rec.isVisible()), "this browser can't record a canvas");
+  await rec.click();
+  await expect(page.getByRole("button", { name: "Stop recording" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#hands-msg")).toContainText("Recording");
+  await page.waitForTimeout(2500);
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Stop recording" }).click();
+  expect((await dl).suggestedFilename()).toMatch(/^lenia-orbium-unicaudatus\.(webm|mp4)$/);
+  await expect(page.locator("#hands-msg")).toContainText("Saved lenia-orbium-unicaudatus");
+});

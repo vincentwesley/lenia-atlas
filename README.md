@@ -1,6 +1,6 @@
 # Lenia Atlas
 
-Bert Chan's [Lenia](https://github.com/Chakazul/Lenia), a continuous cellular automaton, running on your GPU in the browser. Explore all 548 catalogued species on a live map, watch any of them up close with a camera that follows the creature, bend its rule with kernel and growth sliders, and let Mutate search the neighbourhood of a rule for new creatures that survive. Every view is a share link.
+Bert Chan's [Lenia](https://github.com/Chakazul/Lenia), a continuous cellular automaton, running on your GPU in the browser. Explore all 548 catalogued species on a live map, watch any of them up close with a camera that follows the creature, bend its rule with kernel and growth sliders, let Mutate search the neighbourhood of a rule for new creatures that survive, and paint, drop and record creatures with Hands. Every view is a share link.
 
 ![Four Lenia species: Orbium, Gyrorbium, Kronium and Hydrogeminium](docs/demo.gif)
 
@@ -11,6 +11,8 @@ The GIF is rendered by the project's reference simulation (`npm run demo-gif`) w
 | ![The atlas of species beside Orbium unicaudatus, dark theme](docs/screenshots/desktop-dark.png) | ![Mutate after eight nudges of Orbium: four survivors](docs/screenshots/mutate.png) |
 | **Specimens** | **Light theme and phone** |
 | ![The specimen wall](docs/screenshots/specimens.png) | ![Light theme](docs/screenshots/desktop-light.png) |
+| **Hands: a random soup, Paint picked** | |
+| ![The stage after a random soup, with the Hands tools](docs/screenshots/hands.png) | |
 
 <img src="docs/screenshots/phone-dark.png" alt="Phone layout at 375 px" width="300">
 
@@ -23,6 +25,7 @@ The GIF is rendered by the project's reference simulation (`npm run demo-gif`) w
 - **Atlas of species:** every species by &mu; and &sigma; (log scales), coloured by order. Point at a dot to watch it run live in a small preview, click to load it, or click empty space to try those values on the current creature. Filter by order with the legend buttons or by name, code or family with the search box (Enter loads the best match). Keyboard: arrows move the cursor and preview the nearest species, Enter loads it, T tries the cursor's values.
 - **Follow camera:** the world view zooms to the creature and keeps it centred as it moves across the torus ("Whole world" shows everything).
 - **Mutate:** nudges the current rule eight ways (small, medium or large), runs each nudge on its own hidden GPU world for 20 units of time, and keeps the ones that survive. Each survivor gets a thumbnail, its outcome (glides, circles or stays put), the rule change, Load and Copy link. Mutants are new rules found by Lenia Atlas, not catalogue species; the same seed and strength always give the same mutants.
+- **Hands:** play with the world directly. Paint soft random cells (some patches grow into creatures), erase them, drop more copies of the creature (click, or "Drop one more" from the keyboard; each lands turned a random quarter turn), start from a random soup or an empty dish, and record a clip of up to 10 seconds as a WebM (MP4 on Safari) video, made in the browser. Painting leaves the rule alone, so share links stay as they are.
 - **Specimens:** a wall of still pictures of every species that matches the filter, painted from the catalogue patterns; click one to load it.
 - Species with a radius above 18 are zoomed down to 18 (nearest neighbour, as `LeniaND.py` does) to keep the GPU cost bounded.
 

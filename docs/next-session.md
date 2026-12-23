@@ -2,10 +2,10 @@
 
 ## Status
 - Status: In review
-- Updated: 2026-12-21
-- This session (21 Dec, manager): added `.devpulse.json` so the DevPulse hub shows a one-line description and a cover picture for this project (the repo has no GitHub description). Earlier: screenshots of the upgrade (#16) taken in a cloud browser (desktop dark and light, Mutate with survivors, specimens, phone) and added to the README in a draft PR into #16's branch, so it can be checked without a browser.
-- Next step: Vin merges PR #9 (after #19), then looks at #16's screenshots and marks it ready (automerge then merges it after CI), then this screenshots PR.
-- Waiting on Vin: merge #19 then PR #9; connect Cloudflare Pages and share the URL; close the 8 stale Dependabot PRs; look over #16 (screenshots in the README) and mark it ready.
+- Updated: 2026-12-23
+- This session: Hands as a draft PR (branch claude/project-thread-kglwya): paint and erase cells (GPU brush pass), drop more creatures, random soup, clear, record a 10 s clip (WebM, MP4 on Safari). 38 unit, 57 e2e (desktop + 375 px, axe clean). JS budget 120 to 130 KB.
+- Next step: Vin looks at the Hands draft and merges it (it auto-merges after CI once marked ready).
+- Waiting on Vin: merge the Hands draft and #24 (Safari slider fix); close the stale Dependabot PRs.
 
 ## Deploy: connect Cloudflare Pages (Vin, once, after merging PR #9)
 1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Import an existing Git repository**.

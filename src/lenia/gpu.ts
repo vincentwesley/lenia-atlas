@@ -80,6 +80,33 @@ void main() {
   outColor = vec4(c, 1.0);
 }`;
 
+// Sandbox brush: paints soft random cells (uMode 1) or wipes them (uMode -1) in a disc on the torus, the same soft edge as
+// sandbox.ts brushWeight. Runs as one pass into the other state texture.
+const BRUSH = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D uState;
+uniform int uN;
+uniform vec2 uAt;
+uniform float uR;
+uniform float uMode;
+uniform float uSeed;
+out vec4 outColor;
+
+float hash(vec2 p) { return fract(sin(dot(p + uSeed, vec2(12.9898, 78.233))) * 43758.5453); }
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float a = texelFetch(uState, p, 0).r;
+  vec2 d = abs(vec2(p) + 0.5 - uAt);
+  d = min(d, float(uN) - d);
+  float t = clamp((length(d) - uR * 0.5) / (uR * 0.5), 0.0, 1.0);
+  float w = length(d) >= uR ? 0.0 : 1.0 - t * t * (3.0 - 2.0 * t);
+  float v = uMode > 0.0 ? max(a, w * hash(vec2(p))) : a * (1.0 - w);
+  outColor = vec4(v, 0.0, 0.0, 1.0);
+}`;
+
 const TAP_COLS = 64;
 
 type Rgb = [number, number, number];
@@ -98,6 +125,7 @@ export class GpuLenia {
   steps = 0;
   private stepProg: WebGLProgram;
   private drawProg: WebGLProgram;
+  private brushProg: WebGLProgram;
   private vao: WebGLVertexArrayObject;
   private tex: WebGLTexture[] = [];
   private fbo: WebGLFramebuffer[] = [];
@@ -117,13 +145,16 @@ export class GpuLenia {
     this.gl = gl;
     this.stepProg = this.program(STEP);
     this.drawProg = this.program(DRAW);
+    this.brushProg = this.program(BRUSH);
     this.vao = gl.createVertexArray()!;
     this.taps = gl.createTexture()!;
     for (const [prog, names] of [
       [this.stepProg, ["uState", "uTaps", "uCount", "uN", "uDt", "uM", "uS", "uGn"]],
       [this.drawProg, ["uState", "uN", "uView", "uCenter", "uSpan", "uC0", "uC1", "uC2", "uC3"]],
+      [this.brushProg, ["uState", "uN", "uAt", "uR", "uMode", "uSeed"]],
     ] as const) {
-      for (const name of names) this.u[(prog === this.stepProg ? "s." : "d.") + name] = gl.getUniformLocation(prog, name);
+      const tag = prog === this.stepProg ? "s." : prog === this.drawProg ? "d." : "b.";
+      for (const name of names) this.u[tag + name] = gl.getUniformLocation(prog, name);
     }
   }
 
@@ -180,6 +211,36 @@ export class GpuLenia {
     this.steps = 0;
     gl.bindTexture(gl.TEXTURE_2D, this.tex[0]);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED, gl.FLOAT, cells);
+  }
+
+  /** Replaces the cells without restarting the clock (dropping a creature into a running world). */
+  write(cells: Float32Array): void {
+    const gl = this.gl;
+    if (!this.n || cells.length !== this.n * this.n) return;
+    gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur]);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.n, this.n, gl.RED, gl.FLOAT, cells);
+  }
+
+  /** Paints (mode 1: soft random cells) or wipes (mode -1) a disc of radius r cells centred on (x, y), row 0 at the top. */
+  brush(x: number, y: number, r: number, mode: 1 | -1): void {
+    const gl = this.gl;
+    if (!this.n) return;
+    gl.useProgram(this.brushProg);
+    gl.bindVertexArray(this.vao);
+    gl.viewport(0, 0, this.n, this.n);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur]);
+    gl.uniform1i(this.u["b.uState"], 0);
+    gl.uniform1i(this.u["b.uN"], this.n);
+    // the state texture's row 0 is the world's top row, and gl_FragCoord counts texels from that row
+    gl.uniform2f(this.u["b.uAt"], x, y);
+    gl.uniform1f(this.u["b.uR"], r);
+    gl.uniform1f(this.u["b.uMode"], mode);
+    gl.uniform1f(this.u["b.uSeed"], Math.random() * 100);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[1 - this.cur]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.cur = 1 - this.cur;
   }
 
   setParams(p: Params): void {

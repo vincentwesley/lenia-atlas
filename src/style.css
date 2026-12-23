@@ -119,3 +119,20 @@ input[type="search"] { width: 100%; min-height: 44px; padding: var(--s2) var(--s
 .specimen[aria-current="true"] { box-shadow: var(--fx-card-shadow); }
 .specimen__name { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .specimen__code { color: var(--fg-muted); font-size: var(--step--1); }
+
+/* Hands: paint, erase, drop, soup, record */
+.hands { margin-top: var(--s4); }
+.hands__pick { display: flex; flex-wrap: wrap; margin-bottom: var(--s3); }
+.seg { position: relative; display: inline-flex; }
+.seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s3); margin-left: -2px; border: 2px solid var(--border-strong); background: var(--bg); font-weight: 600; }
+.seg:first-child span { margin-left: 0; }
+.seg input:checked + span { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); position: relative; z-index: 1; }
+.seg input:focus-visible + span { outline: 3px solid var(--focus, var(--accent)); outline-offset: 2px; position: relative; z-index: 2; }
+.hands__msg { min-height: 1.5em; margin: var(--s3) 0 0; }
+#record[aria-pressed="true"] { color: var(--accent-fg); background: var(--accent); }
+.world canvas[data-hand="paint"], .world canvas[data-hand="erase"] { cursor: crosshair; touch-action: none; }
+.world canvas[data-hand="drop"] { cursor: copy; touch-action: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .seg span { transition: background-color 120ms ease, color 120ms ease; }
+}
