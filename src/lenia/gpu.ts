@@ -9,11 +9,8 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-// One Lenia step: potential = sum of kernel taps over the torus, then A' = clip(A + dt * G(potential)).
-const STEP = `#version 300 es
-precision highp float;
-precision highp int;
-precision highp sampler2D;
+// Shared by the step and the inside view: the growth function G and the potential U (sum of kernel taps over the torus).
+const LENIA_FN = `
 uniform sampler2D uState;
 uniform sampler2D uTaps;
 uniform int uCount;
@@ -22,7 +19,6 @@ uniform float uDt;
 uniform float uM;
 uniform float uS;
 uniform int uGn;
-out vec4 outColor;
 
 float growth(float u) {
   float d = u - uM;
@@ -35,8 +31,7 @@ float growth(float u) {
   return abs(d) <= uS ? 1.0 : -1.0;
 }
 
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
+float potential(ivec2 p) {
   int mask = uN - 1;
   float u = 0.0;
   for (int i = 0; i < uCount; i++) {
@@ -44,18 +39,47 @@ void main() {
     ivec2 q = (p + ivec2(t.xy) + uN) & mask;
     u += t.z * texelFetch(uState, q, 0).r;
   }
+  return u;
+}`;
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;`;
+
+// One Lenia step: A' = clip(A + dt * G(U)).
+const STEP = `${HEAD}${LENIA_FN}
+out vec4 outColor;
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
   float a = texelFetch(uState, p, 0).r;
-  outColor = vec4(clamp(a + uDt * growth(u), 0.0, 1.0), 0.0, 0.0, 1.0);
+  outColor = vec4(clamp(a + uDt * growth(potential(p)), 0.0, 1.0), 0.0, 0.0, 1.0);
+}`;
+
+// The inside view: the potential U in red and the actual change per unit of time, (A' - A) / dt, in green. The change
+// is what the step really does: empty cells far from anything have G = -1 but stay at 0, so they show no change.
+const FIELD = `${HEAD}${LENIA_FN}
+out vec4 outColor;
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float a = texelFetch(uState, p, 0).r;
+  float u = potential(p);
+  float next = clamp(a + uDt * growth(u), 0.0, 1.0);
+  outColor = vec4(u, (next - a) / uDt, 0.0, 1.0);
 }`;
 
 // Draws the world with a four-stop palette, bilinear-sampled by hand (float textures may lack linear filtering).
 // The view is a window on the torus: centre uCenter (cells, row 0 at the top) and uSpan cells across the shorter side.
-const DRAW = `#version 300 es
-precision highp float;
-precision highp int;
-precision highp sampler2D;
+// uMode 0 draws the cells, 1 the potential U (uM, the growth centre, sits mid-palette), 2 the change: uUp where cells
+// grow, uDown where they shrink, over the background.
+const DRAW = `${HEAD}
 uniform sampler2D uState;
+uniform sampler2D uField;
 uniform int uN;
+uniform int uMode;
+uniform float uM;
 uniform vec2 uView;
 uniform vec2 uCenter;
 uniform float uSpan;
@@ -63,9 +87,18 @@ uniform vec3 uC0;
 uniform vec3 uC1;
 uniform vec3 uC2;
 uniform vec3 uC3;
+uniform vec3 uUp;
+uniform vec3 uDown;
 out vec4 outColor;
 
-float cell(ivec2 q) { return texelFetch(uState, q & (uN - 1), 0).r; }
+vec2 texel(ivec2 q) {
+  q &= uN - 1;
+  return uMode == 0 ? vec2(texelFetch(uState, q, 0).r, 0.0) : texelFetch(uField, q, 0).rg;
+}
+
+vec3 ramp(float v) {
+  return v < 0.33 ? mix(uC0, uC1, v / 0.33) : v < 0.66 ? mix(uC1, uC2, (v - 0.33) / 0.33) : mix(uC2, uC3, (v - 0.66) / 0.34);
+}
 
 void main() {
   vec2 d = (gl_FragCoord.xy - 0.5 * uView) / min(uView.x, uView.y);
@@ -74,18 +107,18 @@ void main() {
   ivec2 i = ivec2(floor(f));
   vec2 w = fract(f);
   ivec2 o = ivec2(uN);
-  float v = mix(mix(cell(i + o), cell(i + o + ivec2(1, 0)), w.x),
-                mix(cell(i + o + ivec2(0, 1)), cell(i + o + ivec2(1, 1)), w.x), w.y);
-  vec3 c = v < 0.33 ? mix(uC0, uC1, v / 0.33) : v < 0.66 ? mix(uC1, uC2, (v - 0.33) / 0.33) : mix(uC2, uC3, (v - 0.66) / 0.34);
+  vec2 v = mix(mix(texel(i + o), texel(i + o + ivec2(1, 0)), w.x),
+               mix(texel(i + o + ivec2(0, 1)), texel(i + o + ivec2(1, 1)), w.x), w.y);
+  vec3 c;
+  if (uMode == 0) c = ramp(v.x);
+  else if (uMode == 1) c = ramp(clamp(0.5 * v.x / uM, 0.0, 1.0));
+  else c = mix(uC0, v.y >= 0.0 ? uUp : uDown, smoothstep(0.0, 1.0, abs(v.y)));
   outColor = vec4(c, 1.0);
 }`;
 
 // Sandbox brush: paints soft random cells (uMode 1) or wipes them (uMode -1) in a disc on the torus, the same soft edge as
 // sandbox.ts brushWeight. Runs as one pass into the other state texture.
-const BRUSH = `#version 300 es
-precision highp float;
-precision highp int;
-precision highp sampler2D;
+const BRUSH = `${HEAD}
 uniform sampler2D uState;
 uniform int uN;
 uniform vec2 uAt;
@@ -111,6 +144,17 @@ const TAP_COLS = 64;
 
 type Rgb = [number, number, number];
 
+/** What the world canvas shows: the cells, the potential U, or the change each cell is going through. */
+export type Show = "cells" | "potential" | "growth";
+const SHOW_MODE: Record<Show, number> = { cells: 0, potential: 1, growth: 2 };
+
+/** An inside view to draw in place of the cells, with the growth view's colours for growing and shrinking cells. */
+export interface Inside {
+  show: Show;
+  up: Rgb;
+  down: Rgb;
+}
+
 /** A window on the world: centre in cells (row 0 at the top) and cells across the canvas's shorter side. */
 export interface View {
   cx: number;
@@ -126,6 +170,11 @@ export class GpuLenia {
   private stepProg: WebGLProgram;
   private drawProg: WebGLProgram;
   private brushProg: WebGLProgram;
+  private fieldProg: WebGLProgram;
+  private fieldTex: WebGLTexture | null = null;
+  private fieldFbo: WebGLFramebuffer | null = null;
+  /** The field texture no longer matches the cells or the rule. */
+  private fieldStale = true;
   private vao: WebGLVertexArrayObject;
   private tex: WebGLTexture[] = [];
   private fbo: WebGLFramebuffer[] = [];
@@ -146,14 +195,16 @@ export class GpuLenia {
     this.stepProg = this.program(STEP);
     this.drawProg = this.program(DRAW);
     this.brushProg = this.program(BRUSH);
+    this.fieldProg = this.program(FIELD);
     this.vao = gl.createVertexArray()!;
     this.taps = gl.createTexture()!;
-    for (const [prog, names] of [
-      [this.stepProg, ["uState", "uTaps", "uCount", "uN", "uDt", "uM", "uS", "uGn"]],
-      [this.drawProg, ["uState", "uN", "uView", "uCenter", "uSpan", "uC0", "uC1", "uC2", "uC3"]],
-      [this.brushProg, ["uState", "uN", "uAt", "uR", "uMode", "uSeed"]],
+    const rule = ["uState", "uTaps", "uCount", "uN", "uDt", "uM", "uS", "uGn"];
+    for (const [tag, prog, names] of [
+      ["s.", this.stepProg, rule],
+      ["f.", this.fieldProg, rule],
+      ["d.", this.drawProg, ["uState", "uField", "uN", "uMode", "uM", "uView", "uCenter", "uSpan", "uC0", "uC1", "uC2", "uC3", "uUp", "uDown"]],
+      ["b.", this.brushProg, ["uState", "uN", "uAt", "uR", "uMode", "uSeed"]],
     ] as const) {
-      const tag = prog === this.stepProg ? "s." : prog === this.drawProg ? "d." : "b.";
       for (const name of names) this.u[tag + name] = gl.getUniformLocation(prog, name);
     }
   }
@@ -194,6 +245,9 @@ export class GpuLenia {
     if (n !== this.n) {
       for (const t of this.tex) gl.deleteTexture(t);
       for (const f of this.fbo) gl.deleteFramebuffer(f);
+      gl.deleteTexture(this.fieldTex);
+      gl.deleteFramebuffer(this.fieldFbo);
+      this.fieldTex = this.fieldFbo = null;
       this.tex = [0, 1].map(() => this.floatTexture(n, n, gl.RED, gl.R32F, null));
       this.fbo = this.tex.map((t) => {
         const f = gl.createFramebuffer()!;
@@ -209,6 +263,7 @@ export class GpuLenia {
     }
     this.cur = 0;
     this.steps = 0;
+    this.fieldStale = true;
     gl.bindTexture(gl.TEXTURE_2D, this.tex[0]);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED, gl.FLOAT, cells);
   }
@@ -219,6 +274,7 @@ export class GpuLenia {
     if (!this.n || cells.length !== this.n * this.n) return;
     gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur]);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.n, this.n, gl.RED, gl.FLOAT, cells);
+    this.fieldStale = true;
   }
 
   /** Paints (mode 1: soft random cells) or wipes (mode -1) a disc of radius r cells centred on (x, y), row 0 at the top. */
@@ -241,10 +297,12 @@ export class GpuLenia {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.cur = 1 - this.cur;
+    this.fieldStale = true;
   }
 
   setParams(p: Params): void {
     this.p = p;
+    this.fieldStale = true;
     const key = `${p.R}|${p.b.join(",")}|${p.kn}`;
     if (key === this.kernelKey) return;
     this.kernelKey = key;
@@ -267,20 +325,7 @@ export class GpuLenia {
     const gl = this.gl;
     const p = this.p;
     if (!p || !this.n) return;
-    gl.useProgram(this.stepProg);
-    gl.bindVertexArray(this.vao);
-    gl.viewport(0, 0, this.n, this.n);
-    gl.uniform1i(this.u["s.uState"], 0);
-    gl.uniform1i(this.u["s.uTaps"], 1);
-    gl.uniform1i(this.u["s.uCount"], this.tapCount);
-    gl.uniform1i(this.u["s.uN"], this.n);
-    gl.uniform1f(this.u["s.uDt"], 1 / p.T);
-    gl.uniform1f(this.u["s.uM"], p.m);
-    gl.uniform1f(this.u["s.uS"], p.s);
-    gl.uniform1i(this.u["s.uGn"], p.gn);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.taps);
-    gl.activeTexture(gl.TEXTURE0);
+    this.useRule(this.stepProg, "s.", p);
     for (let i = 0; i < count; i++) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo[1 - this.cur]);
       gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur]);
@@ -288,27 +333,74 @@ export class GpuLenia {
       this.cur = 1 - this.cur;
       this.steps++;
     }
+    this.fieldStale = true;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  /** Draws the world; without a view, the whole torus. */
-  draw(palette: [Rgb, Rgb, Rgb, Rgb], view?: View): void {
+  /** Binds a program that runs the rule (step or inside view) and sets its uniforms; texture unit 0 is left active. */
+  private useRule(prog: WebGLProgram, tag: string, p: Params): void {
+    const gl = this.gl;
+    gl.useProgram(prog);
+    gl.bindVertexArray(this.vao);
+    gl.viewport(0, 0, this.n, this.n);
+    gl.uniform1i(this.u[tag + "uState"], 0);
+    gl.uniform1i(this.u[tag + "uTaps"], 1);
+    gl.uniform1i(this.u[tag + "uCount"], this.tapCount);
+    gl.uniform1i(this.u[tag + "uN"], this.n);
+    gl.uniform1f(this.u[tag + "uDt"], 1 / p.T);
+    gl.uniform1f(this.u[tag + "uM"], p.m);
+    gl.uniform1f(this.u[tag + "uS"], p.s);
+    gl.uniform1i(this.u[tag + "uGn"], p.gn);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.taps);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Computes the inside view (potential and change) of the current cells into the field texture, when stale. Costs one step. */
+  private computeField(): void {
+    const gl = this.gl;
+    if (!this.p || !this.fieldStale) return;
+    this.fieldStale = false;
+    if (!this.fieldTex) {
+      this.fieldTex = this.floatTexture(this.n, this.n, gl.RG, gl.RG32F, null);
+      this.fieldFbo = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fieldFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fieldTex, 0);
+    }
+    this.useRule(this.fieldProg, "f.", this.p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fieldFbo);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Draws the world (the cells, or with `show` an inside view); without a view, the whole torus. */
+  draw(palette: [Rgb, Rgb, Rgb, Rgb], view?: View, inside?: Inside): void {
     const gl = this.gl;
     if (!this.n) return;
+    const mode = this.p && inside ? SHOW_MODE[inside.show] : 0;
+    if (mode) this.computeField();
     const v = view ?? { cx: this.n / 2, cy: this.n / 2, span: this.n };
     const { width, height } = this.canvas;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     gl.useProgram(this.drawProg);
     gl.bindVertexArray(this.vao);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, mode ? this.fieldTex : this.tex[this.cur]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex[this.cur]);
     gl.uniform1i(this.u["d.uState"], 0);
+    gl.uniform1i(this.u["d.uField"], 1);
     gl.uniform1i(this.u["d.uN"], this.n);
+    gl.uniform1i(this.u["d.uMode"], mode);
+    gl.uniform1f(this.u["d.uM"], this.p?.m ?? 0.15);
     gl.uniform2f(this.u["d.uView"], width, height);
     gl.uniform2f(this.u["d.uCenter"], v.cx, v.cy);
     gl.uniform1f(this.u["d.uSpan"], v.span);
     palette.forEach((c, i) => gl.uniform3fv(this.u[`d.uC${i}`], c));
+    gl.uniform3fv(this.u["d.uUp"], inside?.up ?? palette[2]);
+    gl.uniform3fv(this.u["d.uDown"], inside?.down ?? palette[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

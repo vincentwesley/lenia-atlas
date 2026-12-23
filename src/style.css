@@ -136,3 +136,15 @@ input[type="search"] { width: 100%; min-height: 44px; padding: var(--s2) var(--s
 @media (prefers-reduced-motion: no-preference) {
   .seg span { transition: background-color 120ms ease, color 120ms ease; }
 }
+
+/* Inside view: what the Show menu draws, and the three-line explainer of one step. */
+.show-note { margin: var(--s2) 0 0; }
+.show-note__key { display: inline-block; width: 0.75em; height: 0.75em; margin: 0 0.25em 0 0.15em; vertical-align: -0.05em; box-shadow: var(--pix); }
+.how { margin: var(--s3) 0 0; }
+.how summary { min-height: 44px; padding: 0.55rem 0; box-sizing: border-box; cursor: pointer; font-weight: 600; }
+.how__steps { margin: var(--s2) 0 0; padding-left: 1.4em; display: grid; gap: var(--s3); }
+.how__show { margin-top: var(--s2); display: block; }
+
+/* Full screen: the world alone, as large a square as fits. Space plays and pauses, Esc leaves. */
+.world:fullscreen { display: grid; place-items: center; margin: 0; box-shadow: none; }
+.world:fullscreen canvas { width: min(100vw, 100dvh); height: auto; }

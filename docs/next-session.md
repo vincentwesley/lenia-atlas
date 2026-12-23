@@ -3,9 +3,9 @@
 ## Status
 - Status: In review
 - Updated: 2026-12-23
-- This session: Hands as a draft PR (branch claude/project-thread-kglwya): paint and erase cells (GPU brush pass), drop more creatures, random soup, clear, record a 10 s clip (WebM, MP4 on Safari). 38 unit, 57 e2e (desktop + 375 px, axe clean). JS budget 120 to 130 KB.
-- Next step: Vin looks at the Hands draft and merges it (it auto-merges after CI once marked ready).
-- Waiting on Vin: merge the Hands draft and #24 (Safari slider fix); close the stale Dependabot PRs.
+- This session: second draft into the Hands draft's branch: inside view ("Show": the neighbourhood U or where cells grow and shrink, computed on the GPU by the same code as the step) with a "How one step works" explainer, a Full screen button (Space plays and pauses there), and a fix so a clip keeps recording when the world scrolls out of view. 40 unit, 64 e2e (desktop + 375 px, axe clean). JS 129.1 of 130 KB.
+- Next step: Vin looks at the Hands draft (#25) and this one, merges this one into #25's branch, then #25 (it auto-merges after CI once marked ready).
+- Waiting on Vin: merge this draft, then #25, and #24 (Safari slider fix); close the stale Dependabot PRs.
 
 ## Deploy: connect Cloudflare Pages (Vin, once, after merging PR #9)
 1. Cloudflare dashboard > **Workers & Pages** > **Create** > **Pages** tab > **Import an existing Git repository**.

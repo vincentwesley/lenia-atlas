@@ -196,6 +196,8 @@ test("hands: soup, clear, paint, erase and drop change the world", async ({ page
   await page.getByRole("button", { name: "Random soup" }).click();
   await expect.poll(() => mass(page)).toBeGreaterThan(one);
   await page.getByRole("button", { name: "Play" }).click();
+  // the world runs only while on screen
+  await showWorld(page);
   const t0 = await steps(page);
   await expect.poll(() => steps(page), SLOW).toBeGreaterThan(t0);
 });
@@ -214,4 +216,89 @@ test("record a clip saves a video of the world", async ({ page }) => {
   await page.getByRole("button", { name: "Stop recording" }).click();
   expect((await dl).suggestedFilename()).toMatch(/^lenia-orbium-unicaudatus\.(webm|mp4)$/);
   await expect(page.locator("#hands-msg")).toContainText("Saved lenia-orbium-unicaudatus");
+});
+
+/** Counts warm (peach) and green pixels on the world canvas. */
+const tones = (page: Page) =>
+  page.locator("#world").evaluate((c) => {
+    const src = c as HTMLCanvasElement;
+    const out = document.createElement("canvas");
+    out.width = src.width;
+    out.height = src.height;
+    const ctx = out.getContext("2d")!;
+    ctx.drawImage(src, 0, 0);
+    const d = ctx.getImageData(0, 0, out.width, out.height).data;
+    let warm = 0;
+    let green = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g, b] = [d[i], d[i + 1], d[i + 2]];
+      if (r > g + 30 && r > b + 30) warm++;
+      else if (g > r + 40 && g > b + 20) green++;
+    }
+    return { warm, green, url: out.toDataURL() };
+  });
+
+test("inside view: the neighbourhood and growth of Orbium, and the step explainer", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await showWorld(page);
+  await expect.poll(() => steps(page), SLOW).toBeGreaterThan(5);
+  await page.getByRole("button", { name: "Pause" }).click();
+  const cells = await tones(page);
+  expect(cells.warm).toBe(0);
+  await expect(page.locator("#show-note")).toBeHidden();
+
+  // A gliding creature grows at its front and shrinks at its back.
+  await page.locator("#show").selectOption("growth");
+  await expect(page.locator("#show-note")).toContainText("growing");
+  await expect.poll(async () => (await tones(page)).warm).toBeGreaterThan(50);
+  const growth = await tones(page);
+  expect(growth.green).toBeGreaterThan(50);
+
+  await page.locator("#show").selectOption("potential");
+  await expect(page.locator("#show-note")).toContainText("μ (0.15)");
+  const potential = await tones(page);
+  expect(potential.url).not.toBe(growth.url);
+  expect(potential.url).not.toBe(cells.url);
+
+  // The rule changes the inside view even while paused.
+  await page.locator("#m-num").fill("0.2");
+  await expect(page.locator("#show-note")).toContainText("μ (0.2)");
+  await expect.poll(async () => (await tones(page)).url).not.toBe(potential.url);
+
+  // The explainer's buttons switch the view.
+  await page.getByText("How one step works").click();
+  await page.getByRole("button", { name: "Show growth" }).click();
+  await expect(page.locator("#show")).toHaveValue("growth");
+  await page.getByRole("button", { name: "Show cells" }).click();
+  await expect(page.locator("#show")).toHaveValue("cells");
+  await expect(page.locator("#show-note")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("axe clean with the inside view and its explainer open", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#show").selectOption("growth");
+  await page.getByText("How one step works").click();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});
+
+test("full screen shows the world alone; Space plays and pauses there", async ({ page }) => {
+  await page.goto("/");
+  await showWorld(page);
+  await page.getByRole("button", { name: "Full screen" }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id), SLOW).toBe("world-box");
+  await expect(page.locator("#world-box")).toBeFocused();
+  const box = (await page.locator("#world").boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(Math.round(box.width)).toBe(Math.min(vp.width, vp.height));
+  await page.keyboard.press("Space");
+  await expect(page.locator("#play")).toHaveText("Play");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#play")).toHaveText("Pause");
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByRole("button", { name: "Full screen" })).toBeFocused();
+  await expect(page.locator("#world-box")).not.toHaveAttribute("tabindex");
 });

@@ -48,7 +48,7 @@
         <p class="hs-chip" id="species-code">O2u</p>
         <p class="hs-chip hs-chip--edited" id="edited" hidden>Edited rule</p>
       </div>
-      <div class="world">
+      <div class="world" id="world-box">
         <canvas id="world" role="img" aria-label="Lenia world"></canvas>
         <p id="world-msg" class="world__msg" hidden></p>
       </div>
@@ -56,6 +56,7 @@
         <button id="play" class="hs-btn" type="button">Pause</button>
         <button id="step" class="hs-btn hs-btn--quiet" type="button">Step</button>
         <button id="reset" class="hs-btn hs-btn--quiet" type="button">Reset</button>
+        <button id="fullscreen" class="hs-btn hs-btn--quiet" type="button" hidden>Full screen</button>
       </div>
       <div class="toolbar toolbar--fields">
         <label class="field field--inline">Speed
@@ -72,7 +73,15 @@
             <option value="world">Whole world</option>
           </select>
         </label>
+        <label class="field field--inline">Show
+          <select id="show" aria-describedby="show-note">
+            <option value="cells" selected>Cells</option>
+            <option value="potential">Neighbourhood (U)</option>
+            <option value="growth">Growth</option>
+          </select>
+        </label>
       </div>
+      <p id="show-note" class="note show-note" aria-live="polite" hidden></p>
       <fieldset class="group hands" id="hands">
         <legend>Hands</legend>
         <div class="hands__pick" role="radiogroup" aria-label="What a click or drag on the world does">
@@ -105,6 +114,14 @@
         <button id="share" class="hs-btn" type="button">Copy share link</button>
         <p id="share-msg" class="share__msg" role="status"></p>
       </div>
+      <details class="how" id="how">
+        <summary>How one step works</summary>
+        <ol class="how__steps">
+          <li><strong>Look around.</strong> Every cell adds up the cells near it, weighted by the kernel&rsquo;s rings: its neighbourhood, U. <button class="hs-btn hs-btn--quiet how__show" type="button" data-show="potential">Show U</button></li>
+          <li><strong>Grow or shrink.</strong> The growth function turns U into a push between &minus;1 and +1: grow where U is close to &mu;, shrink where it is too low or too high. &sigma; sets how close is close. <button class="hs-btn hs-btn--quiet how__show" type="button" data-show="growth">Show growth</button></li>
+          <li><strong>Take a small step.</strong> Each cell moves by that push times 1/T and stays between 0 and 1. A creature is a shape whose pushes rebuild it a little further along. <button class="hs-btn hs-btn--quiet how__show" type="button" data-show="cells">Show cells</button></li>
+        </ol>
+      </details>
     </section>
 
     <section class="hs-card mutate" id="mutate-card" aria-labelledby="h-mutate">

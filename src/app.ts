@@ -1,7 +1,7 @@
 import { animate } from "motion";
 import featuredData from "./lenia/featured.json";
 import { Camera, worldStats } from "./lenia/camera";
-import { GpuLenia, GpuUnsupportedError } from "./lenia/gpu";
+import { GpuLenia, GpuUnsupportedError, type Show } from "./lenia/gpu";
 import { GROWTHS, KERNEL_CORES, LIMITS, clamp, formatB } from "./lenia/params";
 import { centreIn } from "./lenia/rle";
 import { baseParams, scaledPattern } from "./lenia/seed";
@@ -23,8 +23,9 @@ import {
 } from "./ui/atlas";
 import { Hands } from "./ui/hands";
 import { MutationLab, type Mutant } from "./ui/lab";
-import { type Rgb, fitCanvas, worldPalette } from "./ui/palette";
+import { type Rgb, cssRgb, fitCanvas, worldPalette } from "./ui/palette";
 import { drawGrowth, drawKernel } from "./ui/plots";
+import { isShow, showNote } from "./ui/inside";
 import { LivePreview } from "./ui/preview";
 import { Specimens } from "./ui/specimens";
 
@@ -40,6 +41,7 @@ const state = {
   running: !reducedMotion.matches,
   speed: 1,
   follow: true,
+  show: "cells" as Show,
   catalogueLoaded: false,
 };
 
@@ -48,6 +50,8 @@ const filter: Filter = { hidden: new Set(), query: "" };
 let engine: GpuLenia | null = null;
 /** World colours, read from the theme in start() and again on theme change. */
 let palette: [Rgb, Rgb, Rgb, Rgb];
+/** Growth view colours: growing (accent) and shrinking (peach). */
+let growthKeys: { up: Rgb; down: Rgb };
 const camera = new Camera();
 
 const els = {
@@ -60,8 +64,12 @@ const els = {
   play: $<HTMLButtonElement>("play"),
   step: $<HTMLButtonElement>("step"),
   reset: $<HTMLButtonElement>("reset"),
+  fullscreen: $<HTMLButtonElement>("fullscreen"),
+  worldBox: $<HTMLDivElement>("world-box"),
   speed: $<HTMLSelectElement>("speed"),
   view: $<HTMLSelectElement>("view"),
+  show: $<HTMLSelectElement>("show"),
+  showNote: $<HTMLParagraphElement>("show-note"),
   time: $<HTMLOutputElement>("stat-time"),
   mass: $<HTMLOutputElement>("stat-mass"),
   size: $<HTMLOutputElement>("stat-world"),
@@ -206,7 +214,7 @@ function view() {
 
 function draw(): void {
   if (!engine) return;
-  engine.draw(palette, view());
+  engine.draw(palette, view(), state.show === "cells" ? undefined : { show: state.show, ...growthKeys });
   els.world.dataset.span = String(Math.round(state.follow ? camera.span : engine.n));
 }
 
@@ -234,6 +242,33 @@ function setParams(patch: Partial<Params>, drag = false): void {
   engine?.setParams(state.params);
   syncControls();
   scheduleHash(drag);
+  // The inside views depend on the rule as well as the cells, so they change even while paused.
+  if (state.show !== "cells") draw();
+}
+
+function setShow(show: Show): void {
+  state.show = show;
+  els.show.value = show;
+  renderShowNote();
+  draw();
+}
+
+function renderShowNote(): void {
+  const note = showNote(state.show, state.params.m);
+  els.showNote.hidden = !note;
+  if (!note) return els.showNote.replaceChildren();
+  const parts: (string | HTMLElement)[] = [note.text];
+  if (note.keys) {
+    const key = (colour: string, label: string) => {
+      const sw = document.createElement("span");
+      sw.className = "show-note__key";
+      sw.style.background = `var(${colour})`;
+      sw.setAttribute("aria-hidden", "true");
+      return [" ", sw, label] as const;
+    };
+    parts.push(...key("--accent", note.keys.up), " ·", ...key("--fx-2", note.keys.down));
+  }
+  els.showNote.replaceChildren(...parts);
 }
 
 function syncControls(): void {
@@ -260,6 +295,7 @@ function syncControls(): void {
     });
   els.peakAdd.disabled = p.b.length >= LIMITS.shells;
   els.peakRemove.disabled = p.b.length <= 1;
+  if (state.show === "potential") renderShowNote();
   drawKernel(els.kernelPlot, p);
   drawGrowth(els.growthPlot, p);
   renderMap();
@@ -314,6 +350,31 @@ function renderSpeciesSelect(): void {
   els.select.value = String(state.species.id);
 }
 
+
+// ---------- full screen ----------
+
+/** Shows the world alone on the whole screen where the browser allows it (not on iPhone). Space plays and pauses there. */
+function setupFullscreen(): void {
+  if (!document.fullscreenEnabled) return;
+  els.fullscreen.hidden = false;
+  els.fullscreen.addEventListener("click", () => {
+    els.worldBox.requestFullscreen().catch(() => (els.shareMsg.textContent = "This browser did not allow full screen."));
+  });
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement === els.worldBox) {
+      els.worldBox.tabIndex = 0;
+      els.worldBox.focus();
+    } else if (els.worldBox.hasAttribute("tabindex")) {
+      els.worldBox.removeAttribute("tabindex");
+      els.fullscreen.focus();
+    }
+  });
+  els.worldBox.addEventListener("keydown", (e) => {
+    if (document.fullscreenElement !== els.worldBox || e.key !== " ") return;
+    e.preventDefault();
+    setRunning(!state.running);
+  });
+}
 
 // ---------- share links ----------
 
@@ -591,7 +652,8 @@ let worldVisible = true;
 
 function frame(): void {
   flushHash();
-  if (engine && worldVisible) {
+  // A clip keeps recording when the world scrolls out of view.
+  if (engine && (worldVisible || hands.recording)) {
     let dirty = fitCanvas(els.world);
     if (state.running) {
       // Keep each frame under about 300M texture reads so big kernels on big worlds don't stall the GPU.
@@ -616,8 +678,13 @@ function setRunning(on: boolean): void {
 
 // ---------- boot ----------
 
-export function redrawForTheme(): void {
+function readColours(): void {
   palette = worldPalette();
+  growthKeys = { up: cssRgb("--accent"), down: cssRgb("--fx-2") };
+}
+
+export function redrawForTheme(): void {
+  readColours();
   draw();
   syncControls();
   renderLegend();
@@ -627,7 +694,7 @@ export function redrawForTheme(): void {
 }
 
 export async function start(): Promise<void> {
-  palette = worldPalette();
+  readColours();
   fillSelect(els.kn, KERNEL_CORES);
   fillSelect(els.gn, GROWTHS);
   (Object.keys(sliders) as NumKey[]).forEach(setupSlider);
@@ -662,6 +729,18 @@ export async function start(): Promise<void> {
     }
     draw();
   });
+  els.show.addEventListener("change", () => {
+    if (isShow(els.show.value)) setShow(els.show.value);
+  });
+  document.querySelectorAll<HTMLButtonElement>(".how__show").forEach((b) =>
+    b.addEventListener("click", () => {
+      const show = b.dataset.show ?? "";
+      if (!isShow(show)) return;
+      setShow(show);
+      revealStage();
+    }),
+  );
+  setupFullscreen();
   els.share.addEventListener("click", copyLink);
   window.addEventListener("hashchange", () => void applyHash());
   setupMap();
