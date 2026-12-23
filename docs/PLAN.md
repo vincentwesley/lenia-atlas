@@ -15,5 +15,6 @@ Upgrade past Done when (Vin's yes, 2026-12-12: "really good, not thin"):
 - Mutate (`src/lenia/mutate.ts`, `src/ui/lab.ts`): seeded nudges of mu, sigma, ring peaks and R; headless trials classify each as glides / circles / stays / died / spread; survivors are shareable.
 
 - Hands (`src/ui/hands.ts`, `src/lenia/sandbox.ts`, brush pass in `gpu.ts`), 23 Dec 2026 ("make big progress"): paint / erase on the GPU, drop creatures (stamp, max-combine, random quarter turn), random soup, clear, record a clip with MediaRecorder from the canvas. JS budget 120 to 130 KB raw.
+- Inside view (`src/ui/inside.ts`, FIELD pass in `gpu.ts`), 23 Dec 2026: "Show" menu draws the potential U or the actual change per unit time, (clip(A + dt G(U)) - A) / dt, from an RG32F field texture computed by the same GLSL as the step (shared `LENIA_FN`); "How one step works" explainer. One extra rule pass per drawn frame, only while an inside view is on.
 
 Skipped on purpose: multi-channel/multi-kernel Lenia, full computed survival maps.
