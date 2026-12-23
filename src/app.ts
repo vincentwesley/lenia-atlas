@@ -21,6 +21,7 @@ import {
   pointerToMap,
   toMap,
 } from "./ui/atlas";
+import { Hands } from "./ui/hands";
 import { MutationLab, type Mutant } from "./ui/lab";
 import { type Rgb, fitCanvas, worldPalette } from "./ui/palette";
 import { drawGrowth, drawKernel } from "./ui/plots";
@@ -123,6 +124,36 @@ const lab = new MutationLab(
     },
     copyLink: (m: Mutant) => copyText(linkTo(m.species.id, m.params)),
     changed: () => renderMap(),
+  },
+);
+
+const hands = new Hands(
+  {
+    root: $("hands"),
+    brush: $("brush"),
+    soup: $("soup"),
+    clear: $("clear"),
+    dropOne: $("drop-one"),
+    record: $("record"),
+    msg: $("hands-msg"),
+  },
+  {
+    world: els.world,
+    engine: () => engine,
+    view: () => (state.follow ? camera : { cx: (engine?.n ?? 0) / 2, cy: (engine?.n ?? 0) / 2, span: engine?.n ?? 1 }),
+    radius: () => state.params.R,
+    pattern: () => scaledPattern(state.species, state.params.R),
+    name: () => state.species.name,
+    wholeWorld: () => {
+      if (!state.follow) return;
+      els.view.value = "world";
+      state.follow = false;
+      draw();
+    },
+    changed: (read) => {
+      if (read) readWorld();
+      draw();
+    },
   },
 );
 
@@ -571,7 +602,7 @@ function frame(): void {
       dirty = true;
     }
     if (state.follow && state.running) camera.advance(engine.steps, !reducedMotion.matches);
-    if (dirty) draw();
+    if (dirty || hands.recording) draw();
   }
   preview.tick();
   lab.tick();

@@ -73,6 +73,29 @@
           </select>
         </label>
       </div>
+      <fieldset class="group hands" id="hands">
+        <legend>Hands</legend>
+        <div class="hands__pick" role="radiogroup" aria-label="What a click or drag on the world does">
+          <label class="seg"><input type="radio" name="hand" value="watch" checked><span>Watch</span></label>
+          <label class="seg"><input type="radio" name="hand" value="paint"><span>Paint</span></label>
+          <label class="seg"><input type="radio" name="hand" value="erase"><span>Erase</span></label>
+          <label class="seg"><input type="radio" name="hand" value="drop"><span>Drop</span></label>
+        </div>
+        <div class="toolbar">
+          <label class="field field--inline">Brush
+            <select id="brush">
+              <option value="0.75">Small</option>
+              <option value="1.5" selected>Medium</option>
+              <option value="3">Large</option>
+            </select>
+          </label>
+          <button id="drop-one" class="hs-btn hs-btn--quiet" type="button">Drop one more</button>
+          <button id="soup" class="hs-btn hs-btn--quiet" type="button">Random soup</button>
+          <button id="clear" class="hs-btn hs-btn--quiet" type="button">Clear</button>
+          <button id="record" class="hs-btn hs-btn--quiet" type="button">Record a clip</button>
+        </div>
+        <p id="hands-msg" class="note hands__msg" role="status"></p>
+      </fieldset>
       <dl class="stats">
         <div><dt>Time</dt><dd><output id="stat-time" class="mono">0.0</output></dd></div>
         <div><dt>Mass</dt><dd><output id="stat-mass" class="mono">0</output></dd></div>

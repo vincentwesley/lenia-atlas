@@ -14,4 +14,6 @@ Upgrade past Done when (Vin's yes, 2026-12-12: "really good, not thin"):
 - Follow camera (`src/lenia/camera.ts`): circular-mean centroid and radius of gyration on the torus, span fitted to the creature, velocity prediction.
 - Mutate (`src/lenia/mutate.ts`, `src/ui/lab.ts`): seeded nudges of mu, sigma, ring peaks and R; headless trials classify each as glides / circles / stays / died / spread; survivors are shareable.
 
-Skipped on purpose: painting cells, multi-channel/multi-kernel Lenia, full computed survival maps.
+- Hands (`src/ui/hands.ts`, `src/lenia/sandbox.ts`, brush pass in `gpu.ts`), 23 Dec 2026 ("make big progress"): paint / erase on the GPU, drop creatures (stamp, max-combine, random quarter turn), random soup, clear, record a clip with MediaRecorder from the canvas. JS budget 120 to 130 KB raw.
+
+Skipped on purpose: multi-channel/multi-kernel Lenia, full computed survival maps.
